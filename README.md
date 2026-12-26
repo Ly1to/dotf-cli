@@ -221,5 +221,6 @@ pnpm add --global .
 Docs:
 
 - [Commands](docs/commands.md) - concise command reference
+- [Package list format](docs/package-list-format.md) - plain-text package list syntax
 - [Features](docs/features.md) - implemented and planned features
 - [Design](docs/design.md) - full CLI design

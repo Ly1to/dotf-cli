@@ -56,7 +56,7 @@ dotf restore <github-ssh-url> [--no-deps]
 dotf deps <file> [--dry-run]
 ```
 
-- 文件为纯文本包列表，每行一个包，支持 `#` 注释
+- 文件为纯文本包列表，每行一个包，支持 `#` 注释；格式详见 [package-list-format.md](package-list-format.md)
 - 通过 `pacman -Qq` 检查，仅用 `pacman -S --needed` 安装缺失包
 - 非 root 使用 `sudo pacman`，root 直接使用 `pacman`
 - `--dry-run` 只输出缺失项和命令
