@@ -61,27 +61,45 @@ test("dotf passes git commands to the main bare repository", () => {
   try {
     writeFileSync(join(ctx.home, ".zshrc"), "export EDITOR=nvim\n");
 
-    // Run from a directory outside $HOME to verify git uses $DOTFILES_HOME as work-tree.
-    const add = ctx.runCli(["add", ".zshrc"], { cwd: ctx.root });
+    const add = ctx.runCli(["add", ".zshrc"], { cwd: ctx.home });
     assert.equal(add.status, 0, add.stderr);
 
     const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]);
     assert.equal(files.stdout.trim(), ".zshrc");
 
-    const commit = ctx.runCli(["commit", "-m", "init"], { cwd: ctx.root });
+    const commit = ctx.runCli(["commit", "-m", "init"], { cwd: ctx.home });
     assert.equal(commit.status, 0, commit.stderr);
 
-    const log = ctx.runCli(["log", "--oneline"], { cwd: ctx.root });
+    const log = ctx.runCli(["log", "--oneline"], { cwd: ctx.home });
     assert.equal(log.status, 0, log.stderr);
     assert.match(log.stdout, /init/);
 
-    const bareStatus = ctx.runCli([], { cwd: ctx.root });
+    const bareStatus = ctx.runCli([], { cwd: ctx.home });
     assert.equal(bareStatus.status, 0, bareStatus.stderr);
     assert.match(bareStatus.stdout, /On branch main|working tree clean/);
 
-    const shortStatus = ctx.runCli(["status", "--short"], { cwd: ctx.root });
+    const shortStatus = ctx.runCli(["status", "--short"], { cwd: ctx.home });
     assert.equal(shortStatus.status, 0, shortStatus.stderr);
     assert.equal(shortStatus.stdout, "");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf add resolves relative paths from the current directory", () => {
+  const ctx = setup();
+  try {
+    const yaziDir = join(ctx.home, ".config/yazi");
+    mkdirSync(yaziDir, { recursive: true });
+    writeFileSync(join(yaziDir, "yazi.toml"), "# yazi\n");
+    writeFileSync(join(ctx.home, ".zshrc"), "# zsh\n");
+
+    const add = ctx.runCli(["add", "yazi.toml"], { cwd: yaziDir });
+    assert.equal(add.status, 0, add.stderr);
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]);
+    assert.equal(files.stdout.trim(), ".config/yazi/yazi.toml");
+    assert.doesNotMatch(files.stdout, /\.zshrc/);
   } finally {
     ctx.cleanup();
   }
@@ -90,7 +108,7 @@ test("dotf passes git commands to the main bare repository", () => {
 test("dotf propagates git exit code for failed command", () => {
   const ctx = setup();
   try {
-    const result = ctx.runCli(["add", "does-not-exist"], { cwd: ctx.root });
+    const result = ctx.runCli(["add", "does-not-exist"], { cwd: ctx.home });
     assert.notEqual(result.status, 0);
   } finally {
     ctx.cleanup();

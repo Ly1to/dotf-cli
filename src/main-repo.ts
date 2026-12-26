@@ -26,7 +26,6 @@ export function runMainGit(env: DotfEnv, args: string[]): number {
       ...args,
     ],
     {
-      cwd: env.home,
       stdio: "inherit",
     },
   );

@@ -12,7 +12,11 @@ Manage dotfiles and standalone configuration repositories.
 git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" <args...>
 ```
 
-The git process runs with `$DOTFILES_HOME` as its working directory, so pathspecs are always relative to the work-tree root even when `dotf` is invoked from another directory.
+The git process runs in the current working directory, so relative paths resolve from the directory where `dotf` is executed, just like normal git. For example, inside `~/.config/yazi`:
+
+```bash
+dotf add yazi.toml   # adds ~/.config/yazi/yazi.toml
+```
 
 - `dotf` (no arguments) runs `git status`
 - `dotf status` runs local `git status` on the main repository

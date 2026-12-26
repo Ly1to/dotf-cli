@@ -72,7 +72,7 @@ dotf/
   git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" "$@"
   ```
 
-- git 子进程的工作目录固定为 `$DOTFILES_HOME`，因此即使在项目目录中运行 `dotf add .zshrc`，pathspec 也相对 work-tree 根目录。
+- git 子进程沿用调用时的当前工作目录，相对路径按当前目录解析；例如在 `~/.config/yazi` 中执行 `dotf add yazi.toml` 会添加 `.config/yazi/yazi.toml`。
 - 透传 git 的退出码和信号；主仓库不存在时给出明确提示并建议先 `dotf restore <url>`。
 - `dotf status` 不带额外参数时作用于本地主仓库；传入单个 GitHub SSH URL 时保留远端状态查询。
 
