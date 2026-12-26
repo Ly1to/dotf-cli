@@ -40,6 +40,10 @@ export class DepsError extends Error {
 
 const PACKAGE_NAME = /^[A-Za-z0-9@._+-]+$/;
 
+export function packagesFileForHome(home: string): string {
+  return resolve(home, ".config", "dotfiles", "packages.txt");
+}
+
 export function resolvePackageFile(input: string, systemHome = homedir()): string {
   const raw = input.trim();
   if (!raw) {

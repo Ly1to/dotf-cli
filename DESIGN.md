@@ -96,6 +96,8 @@ dotf/
   - 拒绝时不修改任何文件；
   - 确认后备份冲突文件，再 checkout 到 `$DOTFILES_HOME`。
 - 空仓库也可正常导入，不执行 checkout，报告 0 个文件。
+- 导入成功后，如果 `$DOTFILES_HOME/.config/dotfiles/packages.txt` 存在，自动执行与 `dotf deps` 相同的安装流程；文件不存在则跳过。
+- 提供 `--no-deps` 显式跳过自动依赖安装；`already-imported` 和非 `imported` 状态不会触发依赖安装。
 - checkout 或移动失败时尽量删除新写入的跟踪文件并回滚备份。
 
 ### 环境与配置

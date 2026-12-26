@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ConfigError } from "./config.js";
 import {
   DepsError,
   installDeps,
+  packagesFileForHome,
   type DepsResult,
 } from "./deps.js";
 import { resolveDotfEnv } from "./env.js";
@@ -19,7 +20,7 @@ import { parseGithubSshUrl } from "./repo-url.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -27,7 +28,8 @@ Usage:
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
-  dotf restore <github-ssh-url>  Import the main dotfiles repository (bare + work-tree)
+  dotf restore <github-ssh-url> [--no-deps]
+                                 Import the main dotfiles repository and install dependencies
   dotf deps <file> [--dry-run]    Install missing packages from a plain-text list via pacman
   dotf help                      Show this help
   dotf --version                 Show version
@@ -154,14 +156,20 @@ async function handleImport(argv: string[]): Promise<number> {
   }
 }
 
+interface ParsedRestoreArgs {
+  url: string;
+  skipDeps: boolean;
+}
+
 async function handleRestore(argv: string[]): Promise<number> {
-  if (argv.length !== 2) {
-    process.stderr.write("dotf: restore requires exactly one GitHub SSH repository URL\n\n");
-    process.stderr.write("Usage: dotf restore <github-ssh-url>\n");
+  const parsed = parseRestoreArgs(argv.slice(1));
+  if (typeof parsed === "string") {
+    process.stderr.write(`dotf: ${parsed}\n\n`);
+    process.stderr.write("Usage: dotf restore <github-ssh-url> [--no-deps]\n");
     return 2;
   }
 
-  const url = argv[1]!;
+  const url = parsed.url;
   if (!parseGithubSshUrl(url)) {
     process.stderr.write(
       `dotf: invalid GitHub SSH repository URL: ${url}\n` +
@@ -175,6 +183,9 @@ async function handleRestore(argv: string[]): Promise<number> {
   try {
     const result = await restoreMainRepo(env, url, { prompt });
     printRestoreResult(result);
+    if (result.state === "imported" && !parsed.skipDeps) {
+      return installRestoredDeps(env);
+    }
     return 0;
   } catch (error) {
     if (error instanceof RestoreError) {
@@ -191,6 +202,58 @@ async function handleRestore(argv: string[]): Promise<number> {
     throw error;
   } finally {
     prompt.close();
+  }
+}
+
+function parseRestoreArgs(args: string[]): ParsedRestoreArgs | string {
+  let url: string | undefined;
+  let skipDeps = false;
+
+  for (const arg of args) {
+    if (arg === "--no-deps") {
+      skipDeps = true;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      return `unknown option: ${arg}`;
+    }
+    if (url === undefined) {
+      url = arg;
+      continue;
+    }
+    return `unexpected argument: ${arg}`;
+  }
+
+  if (url === undefined) {
+    return "restore requires a GitHub SSH repository URL";
+  }
+  return { url, skipDeps };
+}
+
+function installRestoredDeps(env: ReturnType<typeof resolveDotfEnv>): number {
+  const file = packagesFileForHome(env.home);
+  if (!existsSync(file)) {
+    process.stdout.write("deps        skipped (packages.txt not found)\n");
+    return 0;
+  }
+
+  try {
+    const result = installDeps(file, {});
+    printDepsResult(result);
+    return result.exitCode;
+  } catch (error) {
+    if (error instanceof DepsError) {
+      process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
+      if (error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
   }
 }
 

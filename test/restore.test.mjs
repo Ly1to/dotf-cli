@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { chmodSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { resolveDotfEnv } from "../dist/env.js";
@@ -288,7 +289,104 @@ test("CLI restore imports main repository", () => {
     assert.match(result.stdout, /status      imported/);
     assert.match(result.stdout, /branch      main/);
     assert.match(result.stdout, /files       1/);
+    assert.match(result.stdout, /deps        skipped \(packages\.txt not found\)/);
     assert.equal(readFileSync(join(home, ".zshrc"), "utf8"), "cli zsh\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function makeFakePacman(root) {
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const script = join(bin, "pacman");
+  writeFileSync(
+    script,
+    `#!/bin/sh
+if [ "$1" = "-Qq" ]; then
+  printf 'zsh\\n'
+  exit 0
+fi
+exit 1
+`,
+  );
+  chmodSync(script, 0o755);
+  return bin;
+}
+
+test("CLI restore runs deps when packages.txt exists", () => {
+  const { root, home } = tempHome();
+  try {
+    const source = makeSourceRepo(root, {
+      ".zshrc": "cli zsh\n",
+      ".config/dotfiles/packages.txt": "zsh\n",
+    });
+    const configPath = join(root, "gitconfig");
+    writeFileSync(
+      configPath,
+      `[url "${source}"]\n\tinsteadOf = ${MAIN_URL}\n`,
+      "utf8",
+    );
+    const bin = makeFakePacman(root);
+
+    const result = spawnSync(process.execPath, [CLI, "restore", MAIN_URL], {
+      encoding: "utf8",
+      input: "",
+      env: {
+        ...process.env,
+        HOME: home,
+        DOTFILES_HOME: home,
+        GIT_CONFIG_GLOBAL: configPath,
+        PATH: `${bin}:${process.env.PATH}`,
+      },
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /status      imported/);
+    assert.match(result.stdout, /total       1/);
+    assert.match(result.stdout, /status      up-to-date/);
+    assert.equal(
+      readFileSync(join(home, ".config/dotfiles/packages.txt"), "utf8"),
+      "zsh\n",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI restore --no-deps skips dependency installation", () => {
+  const { root, home } = tempHome();
+  try {
+    const source = makeSourceRepo(root, {
+      ".zshrc": "cli zsh\n",
+      ".config/dotfiles/packages.txt": "zsh\n",
+    });
+    const configPath = join(root, "gitconfig");
+    writeFileSync(
+      configPath,
+      `[url "${source}"]\n\tinsteadOf = ${MAIN_URL}\n`,
+      "utf8",
+    );
+
+    const result = spawnSync(
+      process.execPath,
+      [CLI, "restore", MAIN_URL, "--no-deps"],
+      {
+        encoding: "utf8",
+        input: "",
+        env: {
+          ...process.env,
+          HOME: home,
+          DOTFILES_HOME: home,
+          GIT_CONFIG_GLOBAL: configPath,
+        },
+      },
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /status      imported/);
+    assert.doesNotMatch(result.stdout, /up-to-date/);
+    assert.doesNotMatch(result.stdout, /deps        skipped/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

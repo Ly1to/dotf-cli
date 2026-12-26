@@ -50,12 +50,13 @@ Conflict handling:
 
 After a successful import of an unregistered repository, the CLI asks whether to add it to `config.tsv` (default `N`).
 
-### `dotf restore <github-ssh-url>`
+### `dotf restore <github-ssh-url> [--no-deps]`
 
 Import the main dotfiles repository as a bare repository and check it out into `$DOTFILES_HOME`.
 
 ```bash
 dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
+dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git --no-deps
 ```
 
 Behavior:
@@ -71,6 +72,7 @@ Behavior:
 - If the target path already contains the same repository, reports `already-imported`.
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
+- After a successful import, if `$DOTFILES_HOME/.config/dotfiles/packages.txt` exists, automatically runs the `dotf deps` installation flow; missing file is skipped. Use `--no-deps` to skip it explicitly.
 
 ### `dotf deps <file> [--dry-run]`
 
