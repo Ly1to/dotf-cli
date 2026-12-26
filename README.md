@@ -107,6 +107,45 @@ Conflict handling:
 
 After a successful import of an unregistered repository, the CLI asks whether to add it to `config.tsv` (default `N`).
 
+### `dotf repos` / `dotf repos scan` / `dotf repo add|rm`
+
+Manage the independent repository manifest `$DOTFILES_HOME/.config/dotfiles/config.tsv`.
+
+```bash
+dotf repos
+dotf repos scan
+dotf repos scan --write
+dotf repo add nvim git@github.com:Ly1to/lazy.nvim-config.git .config/nvim
+dotf repo rm nvim
+```
+
+#### `dotf repos`
+
+List entries from `config.tsv`.
+
+#### `dotf repos scan [--write]`
+
+- Scans only direct children of `$DOTFILES_HOME/.config` (non-recursive).
+- A direct child is considered a repository if it contains `.git`.
+- Reads `origin` via `git remote get-url origin`; skips repositories without `origin`.
+- Reports `new`, `existing`, `conflict`, `skipped`.
+- Preserves existing `config.tsv` entries and comments; only appends new entries.
+- Default is preview only; pass `--write` to write. In an interactive TTY, it prompts `[y/N]` before writing.
+
+#### `dotf repo add <name> <url> <path>`
+
+- Validates unique name/URL/path.
+- Path is relative to `$DOTFILES_HOME` (also supports `~/...` and absolute paths inside it).
+- Rejects paths outside `$DOTFILES_HOME` and reserved paths such as the main repo and backup directory.
+- Paths may not exist yet; existing non-Git paths produce a warning.
+- Appends atomically while preserving comments and order.
+
+#### `dotf repo rm <name...>`
+
+- Removes matching entries from `config.tsv`.
+- Errors if any name is missing; preserves comments and other entries.
+- Does not delete local directories or remote repositories.
+
 ### `dotf restore <github-ssh-url> [--no-deps]`
 
 Import the main dotfiles repository as a bare repository and check it out into `$DOTFILES_HOME`.

@@ -104,10 +104,22 @@
 - [x] 主仓库自动依赖读取路径：
   `$DOTFILES_HOME/.config/dotfiles/packages.txt`
 
+### 独立仓库清单管理
+
+- [x] `dotf repos`：列出 `config.tsv` 中登记的独立仓库
+- [x] `dotf repos scan [--write]`：只扫描 `$DOTFILES_HOME/.config` 直接子目录，不递归
+- [x] 识别直接子目录中的独立 Git 仓库（`.git`）并读取 `origin`
+- [x] 报告 `new` / `existing` / `conflict` / `skipped`
+- [x] 默认预览，`--write` 写入；TTY 交互下默认拒绝询问
+- [x] 保留已有清单和注释，只追加新条目，不删除本地不存在的条目
+- [x] `dotf repo add <name> <url> <path>`：校验唯一性和路径范围，原子追加
+- [x] `dotf repo rm <name...>`：删除清单条目，不删除本地目录或远程仓库
+- [x] 允许手动登记路径暂时不存在；路径存在但非 Git 仓库时警告
+
 ### 基础测试
 
-- [x] `status`、`import`、`restore`、`deps`、主仓库 git 透传测试
-- [x] 当前测试总数：54，全部通过
+- [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、主仓库 git 透传测试
+- [x] 当前测试总数：62，全部通过
 
 ## 待实现
 
@@ -121,16 +133,11 @@
 - [ ] `dotf exclude <path...>`：向 `$DOTFILES_REPO/info/exclude` 追加排除项
 - [ ] `dotf init --remote <url>` 或等价主仓库初始化方式（可评估是否与 `restore` 合并）
 
-### 独立仓库管理与清单
+### 独立仓库管理扩展
 
-- [ ] `dotf repos`：列出 `config.tsv` 中登记的所有独立仓库及存在/分支/dirty 状态
-- [ ] `dotf repo add <name> <url> <path>`：手动登记独立仓库
-- [ ] `dotf repo rm <name>`：移除登记
 - [ ] `dotf repo <name> <git-args...>`：向指定独立仓库透传 git 命令
-- [ ] `dotf repos init` / `dotf repo scan`：扫描 `$HOME` 下独立 Git 仓库并生成 `config.tsv`
-  - 排除主仓库、备份目录、无 `origin` 仓库
-  - 生成前展示结果，不直接覆盖已有清单
-- [ ] 校验 `config.tsv` 中仓库路径合法性、重复 name / URL
+- [ ] `dotf repos` 展示存在性、分支和 dirty 状态
+- [ ] 更细的 `repos scan` 输出与冲突处理选项
 
 ### 同步与检查
 

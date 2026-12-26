@@ -75,8 +75,56 @@ export function appendRepoEntry(home: string, entry: RepoEntry): void {
   const separator = prefix.endsWith("\n") ? "" : "\n";
   const content = `${prefix}${separator}${entry.name}\t${entry.url}\t${entry.path}\n`;
 
+  writeConfigContent(home, content);
+}
+
+export function removeRepoEntries(
+  home: string,
+  names: string[],
+): RepoEntry[] {
+  const path = configPath(home);
+  if (!existsSync(path)) {
+    throw new ConfigError(`config.tsv not found: ${path}`);
+  }
+
+  const content = readFileSync(path, "utf8");
+  const entries = parseConfig(content);
+  const removeNames = new Set(names);
+  const existingNames = new Set(entries.map((entry) => entry.name));
+  const missing = [...removeNames].filter((name) => !existingNames.has(name));
+  if (missing.length > 0) {
+    throw new ConfigError(
+      `repository not found in config.tsv: ${missing.join(", ")}`,
+    );
+  }
+
+  const removed: RepoEntry[] = [];
+  const keptLines: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      keptLines.push(line);
+      continue;
+    }
+    const name = line.split("\t")[0]?.trim() ?? "";
+    if (removeNames.has(name)) {
+      const entry = entries.find((item) => item.name === name);
+      if (entry) {
+        removed.push(entry);
+      }
+      continue;
+    }
+    keptLines.push(line);
+  }
+
+  writeConfigContent(home, keptLines.join("\n"));
+  return removed;
+}
+
+function writeConfigContent(home: string, content: string): void {
+  const path = configPath(home);
   mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
+  const temporary = `${path}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   writeFileSync(temporary, content, "utf8");
   renameSync(temporary, path);
 }

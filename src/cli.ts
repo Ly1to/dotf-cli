@@ -3,7 +3,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { ConfigError } from "./config.js";
+import { ConfigError, configPath } from "./config.js";
 import {
   DepsError,
   installDeps,
@@ -16,7 +16,7 @@ import {
   ImportError,
   type ImportResult,
 } from "./import-repo.js";
-import { Prompt } from "./prompt.js";
+import { isAffirmative, Prompt } from "./prompt.js";
 import {
   initMainRepo,
   InitError,
@@ -24,10 +24,19 @@ import {
 } from "./init.js";
 import { runMainGit } from "./main-repo.js";
 import { parseGithubSshUrl } from "./repo-url.js";
+import {
+  addRepoEntry,
+  listRepos,
+  removeRepos,
+  RepoError,
+  scanRepos,
+  writeScanEntries,
+  type RepoScanResult,
+} from "./repos.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -42,6 +51,11 @@ Usage:
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
+  dotf repos                     List registered independent repositories
+  dotf repos scan [--write]      Scan $DOTFILES_HOME/.config (non-recursive)
+  dotf repo add <name> <url> <path>
+                                 Manually register an independent repository
+  dotf repo rm <name...>         Remove repository entries from config.tsv
   dotf restore <github-ssh-url> [--no-deps]
                                  Import the main dotfiles repository and install dependencies
   dotf deps <file> [--dry-run]    Install missing packages from a plain-text list via pacman
@@ -52,6 +66,11 @@ Examples:
   dotf commit -m "update config"
   dotf log --oneline
   dotf init
+  dotf repos
+  dotf repos scan
+  dotf repos scan --write
+  dotf repo add nvim git@github.com:Ly1to/lazy.nvim-config.git .config/nvim
+  dotf repo rm nvim
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
@@ -80,6 +99,14 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "init") {
     return handleInit(argv);
+  }
+
+  if (argv[0] === "repos") {
+    return handleRepos(argv);
+  }
+
+  if (argv[0] === "repo") {
+    return handleRepo(argv);
   }
 
   if (argv[0] === "status") {
@@ -132,6 +159,187 @@ function printInitResult(result: InitResult): void {
   process.stdout.write(`repository  ${result.repoPath}\n`);
   process.stdout.write(`branch      ${result.branch ?? "-"}\n`);
   process.stdout.write(`status      ${result.state}\n`);
+}
+
+async function handleRepos(argv: string[]): Promise<number> {
+  const env = resolveDotfEnv();
+  const args = argv.slice(1);
+
+  if (args.length === 0) {
+    try {
+      const entries = listRepos(env);
+      process.stdout.write(`config      ${configPath(env.home)}\n`);
+      process.stdout.write(`entries     ${entries.length}\n`);
+      for (const entry of entries) {
+        process.stdout.write(`  ${entry.name}\t${entry.path}\t${entry.url}\n`);
+      }
+      return 0;
+    } catch (error) {
+      return reportRepoError(error);
+    }
+  }
+
+  if (args[0] !== "scan") {
+    process.stderr.write(`dotf: unknown repos subcommand: ${args[0]}\n\n`);
+    process.stderr.write("Usage: dotf repos [scan [--write]]\n");
+    return 2;
+  }
+
+  let write = false;
+  for (const arg of args.slice(1)) {
+    if (arg === "--write") {
+      write = true;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      process.stderr.write(`dotf: unknown option: ${arg}\n\n`);
+      process.stderr.write("Usage: dotf repos scan [--write]\n");
+      return 2;
+    }
+    process.stderr.write(`dotf: unexpected argument: ${arg}\n`);
+    return 2;
+  }
+
+  let result: RepoScanResult;
+  try {
+    result = scanRepos(env);
+  } catch (error) {
+    return reportRepoError(error);
+  }
+
+  printScanResult(result);
+
+  if (result.toAdd.length === 0) {
+    process.stdout.write("status      no-changes\n");
+    return 0;
+  }
+
+  if (write) {
+    try {
+      writeScanEntries(env, result);
+    } catch (error) {
+      return reportRepoError(error);
+    }
+    process.stdout.write(`added       ${result.toAdd.length}\n`);
+    process.stdout.write("status      written\n");
+    return 0;
+  }
+
+  if (process.stdin.isTTY) {
+    const prompt = new Prompt();
+    try {
+      const answer = await prompt.question(
+        "Write new entries to config.tsv? [y/N] ",
+      );
+      if (!isAffirmative(answer)) {
+        process.stdout.write("status      cancelled\n");
+        return 0;
+      }
+      writeScanEntries(env, result);
+      process.stdout.write(`added       ${result.toAdd.length}\n`);
+      process.stdout.write("status      written\n");
+      return 0;
+    } catch (error) {
+      return reportRepoError(error);
+    } finally {
+      prompt.close();
+    }
+  }
+
+  process.stdout.write("status      preview\n");
+  return 0;
+}
+
+function printScanResult(result: RepoScanResult): void {
+  process.stdout.write(`root        ${result.root}\n`);
+  process.stdout.write(`config      ${result.configFile}\n`);
+  process.stdout.write(`found       ${result.candidates.length}\n`);
+  for (const candidate of result.candidates) {
+    const parts = [
+      candidate.status.padEnd(8),
+      candidate.path,
+      candidate.name ?? "-",
+      candidate.url ?? "-",
+    ];
+    const detail = candidate.reason ? `  (${candidate.reason})` : "";
+    process.stdout.write(`  ${parts.join("  ")}${detail}\n`);
+  }
+  process.stdout.write(`to-add      ${result.toAdd.length}\n`);
+}
+
+function handleRepo(argv: string[]): number {
+  const env = resolveDotfEnv();
+  const args = argv.slice(1);
+
+  if (args.length === 0) {
+    process.stderr.write("dotf: repo requires a subcommand\n\n");
+    process.stderr.write(
+      "Usage: dotf repo add <name> <url> <path> | dotf repo rm <name...>\n",
+    );
+    return 2;
+  }
+
+  const subcommand = args[0];
+  const rest = args.slice(1);
+
+  if (subcommand === "add") {
+    if (rest.length !== 3) {
+      process.stderr.write("dotf: repo add requires <name> <url> <path>\n\n");
+      process.stderr.write("Usage: dotf repo add <name> <url> <path>\n");
+      return 2;
+    }
+    try {
+      const result = addRepoEntry(env, rest[0]!, rest[1]!, rest[2]!);
+      for (const warning of result.warnings) {
+        process.stderr.write(`dotf: warning: ${warning}\n`);
+      }
+      process.stdout.write(`config      ${result.configFile}\n`);
+      process.stdout.write("status      added\n");
+      process.stdout.write(`name        ${result.entry.name}\n`);
+      process.stdout.write(`url         ${result.entry.url}\n`);
+      process.stdout.write(`path        ${result.entry.path}\n`);
+      return 0;
+    } catch (error) {
+      return reportRepoError(error);
+    }
+  }
+
+  if (subcommand === "rm") {
+    if (rest.length === 0) {
+      process.stderr.write("dotf: repo rm requires at least one name\n\n");
+      process.stderr.write("Usage: dotf repo rm <name...>\n");
+      return 2;
+    }
+    try {
+      const result = removeRepos(env, rest);
+      process.stdout.write(`config      ${result.configFile}\n`);
+      process.stdout.write("status      removed\n");
+      process.stdout.write(
+        `removed     ${result.removed.map((entry) => entry.name).join(", ")}\n`,
+      );
+      return 0;
+    } catch (error) {
+      return reportRepoError(error);
+    }
+  }
+
+  process.stderr.write(`dotf: unknown repo subcommand: ${subcommand}\n\n`);
+  process.stderr.write(
+    "Usage: dotf repo add <name> <url> <path> | dotf repo rm <name...>\n",
+  );
+  return 2;
+}
+
+function reportRepoError(error: unknown): number {
+  if (error instanceof RepoError || error instanceof ConfigError) {
+    process.stderr.write(`dotf: ${error.message}\n`);
+    return 1;
+  }
+  if (error instanceof Error) {
+    process.stderr.write(`dotf: ${error.message}\n`);
+    return 1;
+  }
+  throw error;
 }
 
 function handleStatus(argv: string[]): number {

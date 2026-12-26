@@ -154,13 +154,27 @@ dotf/
 - 去重，保持原有内容。
 - 若该路径已经被跟踪，提示 exclude 不会自动取消跟踪。
 
-### `repos` 与 `repo`
+### `repos` 与 `repo`（当前已实现）
 
-- `repos`：以可读表格列出 name、url、path，标记目录是否存在、是否为 Git 仓库；可附带当前分支和 dirty 状态。
-- `repo add <name> <url> <path>`：校验名称唯一、路径合法，追加到清单。
-- `repo rm <name>`：删除对应行，不存在时明确报错。
-- `repo <name> <git-args...>`：在该独立仓库目录执行 git 命令并透传退出码，例如 `dotf repo nvim status`、`dotf repo nvim add -p`、`dotf repo nvim push`。`add`、`rm` 等保留名称不允许作为仓库名。
-- 独立仓库的变更可以直接在对应目录里操作 git，也可以通过 `dotf repo <name> ...` 统一入口操作。
+- `repos`：列出 `config.tsv` 中的 name、url、path。
+- `repos scan [--write]`：
+  - 只扫描 `$DOTFILES_HOME/.config` 的直接子目录，不递归；
+  - 直接子目录包含 `.git` 才视为独立仓库；
+  - 读取 `origin`，缺失则标记 skipped；
+  - 输出 `new / existing / conflict / skipped`；
+  - 默认只预览，`--write` 写入；TTY 交互下未带 `--write` 时询问 `[y/N]`，默认拒绝；
+  - 保留现有清单和注释，只追加新条目，不删除本地不存在的条目。
+- `repo add <name> <url> <path>`：
+  - 校验 name 唯一且合法，拒绝保留名 `add` / `rm`；
+  - 校验 URL 唯一，不包含 Tab/换行；
+  - path 必须在 `$DOTFILES_HOME` 内，拒绝主仓库和备份目录等保留路径；
+  - 保存为相对路径，允许路径暂时不存在；存在但不是 Git 仓库时给出警告；
+  - 原子追加，保留注释和顺序。
+- `repo rm <name...>`：
+  - 删除指定名称的清单条目，不存在时明确报错；
+  - 保留其他条目和注释；
+  - 只修改 `config.tsv`，不删除本地目录或远程仓库。
+- 待实现：`repo <name> <git-args...>` 透传独立仓库 git 命令。
 
 ### `sync`
 
