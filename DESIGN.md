@@ -13,7 +13,7 @@
 2. **`Ly1to-dotfiles`**：主 dotfiles 配置仓库。
    - 本机上通过 bare repo + `work-tree=$HOME` 使用，bare 仓库默认位于 `~/.dotfiles`。
    - 跟踪 `.zshrc`、`.gitconfig`、`.config/yazi`、`.local/bin` 等零散配置。
-   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）和 `packages.tsv`（依赖包清单）。
+   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）和 `packages.txt`（依赖包清单）。
    - 不包含 `dotf-cli` 源码。
 3. **独立配置仓库**：`nvim`、`mpv` 等整个目录都是自定义配置的项目，各自作为独立 Git 仓库，登记在主仓库的 `config.tsv` 中。
 
@@ -147,42 +147,40 @@ dotf/
 
 hybrid bare + work-tree 模式有一个细节：第一次 clone 后 `dotf checkout` 能恢复文件，但之后文件被删时，不带参数的 `git checkout` 基本只是空操作。因此 `sync` 不能简单复用 README 里启动恢复用的 `checkout`，需要单独实现“仅恢复缺失文件”。
 
-### `deps`
+### `deps <file> [--dry-run]`（当前已实现）
 
-从 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/packages.tsv` 读取依赖，按当前系统的包管理器安装缺失项。
+从用户指定的纯文本包清单安装系统依赖，当前只支持 Arch Linux 的 pacman。
 
-清单格式：
+清单格式（每行一个包，支持 `#` 注释和空行，自动去重）：
 
-```tsv
-# manager  package
-pacman     zsh
-pacman     git
-pacman     coreutils
-pacman     fzf
-pacman     yazi
-pacman     zoxide
-pacman     neovim
-pacman     vim
-pacman     fastfetch
-aur        zinit
+```text
+# zsh dependencies
+zsh
+git
+coreutils
+fzf
+yazi
+zoxide
+neovim
+vim
+fastfetch
 ```
 
-- 第一版支持 Arch：`pacman` 对应官方源，`aur` 对应 AUR helper。
-- 包名需通过白名单校验，避免命令注入；调用外部命令时使用参数数组，不拼接 shell。
-- 用 `pacman -Qq` 判断已安装包，只安装缺失项。
-- 官方源包使用 `sudo pacman -S --needed <pkgs>`；root 下直接调用 `pacman`；`--yes` 时追加 `--noconfirm`。
-- AUR 包优先检测 `paru`、`yay`，以普通用户身份运行 helper，不套 `sudo`；没有 helper 时明确报错。
-- 支持 `--dry-run`，只输出缺失项和将执行的命令。
-- 单个步骤失败时清晰汇总并返回非零；不与 `sync` 隐式耦合，`sync` 可通过 `--deps` 显式触发。
-- 清单文件属于 `Ly1to-dotfiles`，不应写进 `dotf-cli` 仓库。
-- 后续可按同样格式添加 `dnf` 等 manager 字段；`doctor` 可顺带检查缺失依赖但不自动安装。
+- 包名通过白名单校验，拒绝 `-` 开头及非法字符，避免命令注入。
+- 通过 `pacman -Qq` 判断已安装包，只安装缺失项。
+- 使用参数数组调用外部命令，不拼接 shell。
+- 非 root 用户执行 `sudo pacman -S --needed <pkgs>`；root 直接执行 `pacman -S --needed <pkgs>`。
+- 不增加额外的确认提示，由 pacman 自身负责交互确认。
+- `--dry-run` 只输出缺失项和将执行的命令，不修改系统。
+- 如果 `pacman` 不存在则明确报错；暂不支持 AUR 包（例如 `zinit`）和其他发行版包管理器。
+- 清单文件由用户显式传入；典型位置是 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/packages.txt`。
 
 ### `doctor`
 
 - 扫描主仓库以及清单中已有的独立仓库的 `git ls-files`。
 - 检查 `.ssh/`、各类 history、`.cache/`、`.local/share/`、chromium 配置、`.env`、`*.pem`、`id_rsa`、`id_ed25519`、token/key/credentials 等敏感项。
 - 同时检查主仓库是否存在、清单能否解析、`showUntrackedFiles` 等基本状态。
-- 可根据 `packages.tsv` 报告缺失的系统依赖，但默认不安装。
+- 可根据 `packages.txt` 报告缺失的系统依赖，但默认不安装。
 - 发现问题逐条输出并返回非零；无问题时给出简短通过信息。
 
 ### 其他

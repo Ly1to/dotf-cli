@@ -3,6 +3,11 @@ import { realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ConfigError } from "./config.js";
+import {
+  DepsError,
+  installDeps,
+  type DepsResult,
+} from "./deps.js";
 import { resolveDotfEnv } from "./env.js";
 import {
   importIndependentRepo,
@@ -14,7 +19,7 @@ import { parseGithubSshUrl } from "./repo-url.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -23,6 +28,7 @@ Usage:
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
   dotf restore <github-ssh-url>  Import the main dotfiles repository (bare + work-tree)
+  dotf deps <file> [--dry-run]    Install missing packages from a plain-text list via pacman
   dotf help                      Show this help
   dotf --version                 Show version
 
@@ -30,6 +36,7 @@ Examples:
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
+  dotf deps ~/.config/dotfiles/packages.txt
 
 Environment:
   DOTFILES_HOME   Working home for target paths (default: $HOME)
@@ -58,6 +65,10 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "restore") {
     return handleRestore(argv);
+  }
+
+  if (argv[0] === "deps") {
+    return handleDeps(argv);
   }
 
   process.stderr.write(`dotf: unknown command: ${argv[0]}\n\n`);
@@ -247,6 +258,79 @@ function printImportResult(result: ImportResult): void {
   }
   if (result.backupPath) {
     process.stdout.write(`backup      ${result.backupPath}\n`);
+  }
+}
+
+function handleDeps(argv: string[]): number {
+  const parsed = parseDepsArgs(argv.slice(1));
+  if (typeof parsed === "string") {
+    process.stderr.write(`dotf: ${parsed}\n\n`);
+    process.stderr.write("Usage: dotf deps <file> [--dry-run]\n");
+    return 2;
+  }
+
+  try {
+    const result = installDeps(parsed.file, { dryRun: parsed.dryRun });
+    printDepsResult(result);
+    return result.exitCode;
+  } catch (error) {
+    if (error instanceof DepsError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+}
+
+interface ParsedDepsArgs {
+  file: string;
+  dryRun: boolean;
+}
+
+function parseDepsArgs(args: string[]): ParsedDepsArgs | string {
+  let file: string | undefined;
+  let dryRun = false;
+
+  for (const arg of args) {
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      return `unknown option: ${arg}`;
+    }
+    if (file === undefined) {
+      file = arg;
+      continue;
+    }
+    return `unexpected argument: ${arg}`;
+  }
+
+  if (file === undefined) {
+    return "deps requires a package list file";
+  }
+  return { file, dryRun };
+}
+
+function printDepsResult(result: DepsResult): void {
+  process.stdout.write(`file        ${result.file}\n`);
+  process.stdout.write(`total       ${result.packages.length}\n`);
+  if (result.missing.length > 0) {
+    process.stdout.write(`missing     ${result.missing.join(", ")}\n`);
+  }
+  process.stdout.write(`status      ${result.status}\n`);
+  if (result.status === "dry-run" && result.command) {
+    process.stdout.write(`command     ${result.command.join(" ")}\n`);
+  }
+  if (result.status === "failed") {
+    process.stdout.write(`exit        ${result.exitCode}\n`);
   }
 }
 

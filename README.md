@@ -72,6 +72,39 @@ Behavior:
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
 
+### `dotf deps <file> [--dry-run]`
+
+Install missing system packages from a plain-text package list using pacman.
+
+```bash
+dotf deps ~/.config/dotfiles/packages.txt
+dotf deps packages.txt --dry-run
+```
+
+Package file format: one package per line, `#` comments and blank lines are ignored.
+
+```text
+# zsh dependencies
+zsh
+git
+coreutils
+fzf
+yazi
+zoxide
+neovim
+vim
+fastfetch
+```
+
+Behavior:
+
+- Validates package names and removes duplicates.
+- Queries installed packages via `pacman -Qq`.
+- Installs only missing packages with `pacman -S --needed`.
+- Uses `sudo pacman` for non-root users, and `pacman` directly when running as root.
+- `--dry-run` prints missing packages and the command without modifying the system.
+- Currently only supports Arch Linux / pacman; AUR packages such as `zinit` are not handled yet.
+
 ## Development
 
 ```bash
