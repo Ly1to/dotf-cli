@@ -1,0 +1,100 @@
+# 支持命令
+
+## 主仓库管理
+
+```bash
+dotf                              # 等价于 dotf status
+dotf status                       # 主仓库本地 git status
+dotf <git-cmd> [args...]          # 对主仓库执行允许的 git 命令
+```
+
+允许透传的 git 命令：
+
+```text
+add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
+```
+
+其他 git 子命令会被拒绝并返回退出码 2。
+
+相对路径按当前工作目录解析：
+
+```bash
+cd ~/.config/yazi && dotf add yazi.toml
+```
+
+## 初始化与远程状态
+
+```bash
+dotf init
+dotf status <github-ssh-url>
+```
+
+- `init`：创建本地 bare 主仓库，设置 `HEAD=main`、`status.showUntrackedFiles=no`、`info/exclude`
+- `status <url>`：用 `git ls-remote` 查询远端状态，输出 `ok` / `empty` / `unreachable`
+
+## 导入仓库
+
+```bash
+dotf import <github-ssh-url> [--path <path>]
+dotf restore <github-ssh-url> [--no-deps]
+```
+
+- `import`：导入独立配置仓库，目标路径来自 `config.tsv`、`--path` 或交互询问
+- `restore`：导入主 dotfiles 仓库（bare + work-tree）
+- 冲突时询问是否备份，默认 `N`；备份位于 `$DOTFILES_HOME/.dotfiles-backup/`
+
+`restore` 成功后自动处理依赖：
+
+- `$DOTFILES_HOME/.config/dotfiles/base.txt`：自动安装
+- 同目录其他 `*.txt`：交互式逐个询问 `[y/N]`，默认 `N`
+- 非交互环境跳过可选文件
+- `--no-deps`：跳过全部依赖安装
+
+## 依赖安装
+
+```bash
+dotf deps <file> [--dry-run]
+```
+
+- 文件为纯文本包列表，每行一个包，支持 `#` 注释
+- 通过 `pacman -Qq` 检查，仅用 `pacman -S --needed` 安装缺失包
+- 非 root 使用 `sudo pacman`，root 直接使用 `pacman`
+- `--dry-run` 只输出缺失项和命令
+- 当前只支持 pacman，暂不支持 AUR
+
+## 独立仓库清单
+
+```bash
+dotf repos
+dotf repos scan [--write]
+dotf repo add <name> <url> <path>
+dotf repo rm <name...>
+```
+
+- `repos`：列出 `config.tsv`
+- `repos scan`：只扫描 `$DOTFILES_HOME/.config` 的直接子目录，不递归
+  - 默认预览，`--write` 才写入
+  - TTY 交互下未带 `--write` 时询问 `[y/N]`，默认 `N`
+  - 保留已有条目和注释，只追加新条目
+- `repo add`：手动登记，路径必须在 `$DOTFILES_HOME` 内
+- `repo rm`：删除清单条目，不删除本地目录或远程仓库
+
+清单文件：
+
+```text
+$DOTFILES_HOME/.config/dotfiles/config.tsv
+```
+
+## 基础命令
+
+```bash
+dotf help | --help | -h
+dotf --version | -v
+```
+
+## 环境变量
+
+```text
+DOTFILES_HOME   工作目录 / work-tree，默认 $HOME
+DOTFILES_REPO   主 bare 仓库路径，默认 $DOTFILES_HOME/.dotfiles
+```

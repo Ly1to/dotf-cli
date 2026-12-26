@@ -1,6 +1,6 @@
 # dotf 功能状态
 
-本文档跟踪 `dotf-cli` 当前已实现和待实现的功能。详细设计见 [DESIGN.md](DESIGN.md)。
+本文档跟踪 `dotf-cli` 当前已实现和待实现的功能。命令速查见 [commands.md](commands.md)，详细设计见 [design.md](design.md)。
 
 ## 已实现
 

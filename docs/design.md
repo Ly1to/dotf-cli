@@ -1,6 +1,6 @@
 # dotf 实现设计
 
-本文档记录 `dotf` CLI 的实现思路，对应 `~/README.md` 中的管理方案。当前仍处于设计阶段，尚未初始化仓库或修改本机 dotfiles。
+本文档记录 `dotf-cli` 的详细设计，对应 `~/README.md` 中的管理方案。命令速查见 [commands.md](commands.md)，实现进度见 [features.md](features.md)。
 
 ## 仓库划分
 
