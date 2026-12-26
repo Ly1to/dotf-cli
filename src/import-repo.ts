@@ -9,6 +9,7 @@ import {
   rmdirSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { backupPathFor } from "./backup.js";
 import {
   appendRepoEntry,
   isValidRepoName,
@@ -323,27 +324,4 @@ function remoteMatches(
     return false;
   }
   return githubRepoIdentity(result.stdout.trim()) === identity;
-}
-
-function backupPathFor(
-  env: DotfEnv,
-  relative: string,
-  date: Date,
-): string {
-  const timestamp = formatTimestamp(date);
-  let base = join(env.backupRoot, timestamp);
-  let suffix = 2;
-  while (existsSync(base)) {
-    base = join(env.backupRoot, `${timestamp}-${suffix}`);
-    suffix += 1;
-  }
-  return join(base, relative);
-}
-
-function formatTimestamp(date: Date): string {
-  const pad = (value: number, width = 2) => String(value).padStart(width, "0");
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
-    `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  );
 }

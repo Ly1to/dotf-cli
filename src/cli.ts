@@ -11,9 +11,10 @@ import {
 } from "./import-repo.js";
 import { Prompt } from "./prompt.js";
 import { parseGithubSshUrl } from "./repo-url.js";
+import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -21,12 +22,14 @@ Usage:
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
+  dotf restore <github-ssh-url>  Import the main dotfiles repository (bare + work-tree)
   dotf help                      Show this help
   dotf --version                 Show version
 
 Examples:
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
+  dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
 
 Environment:
   DOTFILES_HOME   Working home for target paths (default: $HOME)
@@ -51,6 +54,10 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "import") {
     return handleImport(argv);
+  }
+
+  if (argv[0] === "restore") {
+    return handleRestore(argv);
   }
 
   process.stderr.write(`dotf: unknown command: ${argv[0]}\n\n`);
@@ -136,6 +143,46 @@ async function handleImport(argv: string[]): Promise<number> {
   }
 }
 
+async function handleRestore(argv: string[]): Promise<number> {
+  if (argv.length !== 2) {
+    process.stderr.write("dotf: restore requires exactly one GitHub SSH repository URL\n\n");
+    process.stderr.write("Usage: dotf restore <github-ssh-url>\n");
+    return 2;
+  }
+
+  const url = argv[1]!;
+  if (!parseGithubSshUrl(url)) {
+    process.stderr.write(
+      `dotf: invalid GitHub SSH repository URL: ${url}\n` +
+        "Expected: git@github.com:<owner>/<repo>.git (or an ssh:// URL)\n",
+    );
+    return 2;
+  }
+
+  const env = resolveDotfEnv();
+  const prompt = new Prompt();
+  try {
+    const result = await restoreMainRepo(env, url, { prompt });
+    printRestoreResult(result);
+    return 0;
+  } catch (error) {
+    if (error instanceof RestoreError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  } finally {
+    prompt.close();
+  }
+}
+
 interface ParsedImportArgs {
   url: string;
   path?: string;
@@ -197,6 +244,19 @@ function printImportResult(result: ImportResult): void {
   process.stdout.write(`status      ${result.state}\n`);
   if (result.state !== "cancelled") {
     process.stdout.write(`registered  ${result.registration}\n`);
+  }
+  if (result.backupPath) {
+    process.stdout.write(`backup      ${result.backupPath}\n`);
+  }
+}
+
+function printRestoreResult(result: RestoreResult): void {
+  process.stdout.write(`repository  ${result.url}\n`);
+  process.stdout.write(`target      ${result.repoPath}\n`);
+  process.stdout.write(`status      ${result.state}\n`);
+  if (result.state !== "cancelled") {
+    process.stdout.write(`branch      ${result.branch ?? "-"}\n`);
+    process.stdout.write(`files       ${result.files}\n`);
   }
   if (result.backupPath) {
     process.stdout.write(`backup      ${result.backupPath}\n`);

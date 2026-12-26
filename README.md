@@ -50,6 +50,28 @@ Conflict handling:
 
 After a successful import of an unregistered repository, the CLI asks whether to add it to `config.tsv` (default `N`).
 
+### `dotf restore <github-ssh-url>`
+
+Import the main dotfiles repository as a bare repository and check it out into `$DOTFILES_HOME`.
+
+```bash
+dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
+```
+
+Behavior:
+
+- Bare repository target: `$DOTFILES_REPO` (default `$DOTFILES_HOME/.dotfiles`).
+- Work-tree target: `$DOTFILES_HOME` (default `$HOME`).
+- Configures `status.showUntrackedFiles=no` and creates `info/exclude` entries for the main repo and backup directory.
+- Checks tracked files from remote `HEAD` for conflicts with existing files in `$HOME`.
+- Conflicts trigger a backup prompt with default `N`:
+  - confirming backs up conflicting files to `~/.dotfiles-backup/<timestamp>/`;
+  - cancelling leaves all existing files untouched.
+- Clones into a temporary directory first; only after successful checkout is the bare repo moved into place.
+- If the target path already contains the same repository, reports `already-imported`.
+- If the target path exists and is not the same repository, refuses to overwrite.
+- Empty remote repositories are supported (no checkout, zero tracked files).
+
 ## Development
 
 ```bash

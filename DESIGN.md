@@ -85,6 +85,19 @@ dotf/
 - 目标已是同一仓库（remote 规范化后相同）时报告 `already-imported`，不重复克隆。
 - 导入成功后若清单未登记，询问是否写入 `config.tsv`（默认 `N`），确认后追加 `name<TAB>url<TAB>path`。
 
+### `restore <url>`（当前已实现）
+
+- 用于导入主 dotfiles 仓库，采用 bare repo + `work-tree=$DOTFILES_HOME`。
+- 目标 bare 仓库路径为 `$DOTFILES_REPO`（默认 `$DOTFILES_HOME/.dotfiles`）。
+- 先检查目标路径：不存在或为空目录则继续；已是同一仓库则报告 `already-imported`；已存在且不是同一仓库则拒绝覆盖。
+- 先 clone `--bare` 到临时目录，设置 `status.showUntrackedFiles=no`，写入 `info/exclude`（主仓库目录和备份目录）。
+- 读取远端 HEAD 跟踪文件列表，检查 `$DOTFILES_HOME` 中已有同名文件：
+  - 发现冲突时列出文件并询问是否备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/`，默认 `N`；
+  - 拒绝时不修改任何文件；
+  - 确认后备份冲突文件，再 checkout 到 `$DOTFILES_HOME`。
+- 空仓库也可正常导入，不执行 checkout，报告 0 个文件。
+- checkout 或移动失败时尽量删除新写入的跟踪文件并回滚备份。
+
 ### 环境与配置
 
 - `DOTFILES_REPO` 默认 `~/.dotfiles`，`DOTFILES_HOME` 默认 `~`。
