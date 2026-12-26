@@ -65,7 +65,7 @@
 ### 导入独立配置仓库
 
 - [x] `dotf import <github-ssh-url> [--path <path>]`
-- [x] 从 `$DOTFILES_HOME/.config/dotfiles/config.tsv` 按 URL 查找目标路径
+- [x] 从 `$DOTFILES_HOME/.config/dotfiles/repos/config.tsv` 按 URL 查找目标路径
 - [x] URL 规范化匹配（SSH / HTTPS、`.git` 后缀、大小写）
 - [x] `--path` 与 `config.tsv` 路径不一致时报错
 - [x] 未命中清单时使用 `--path`，否则交互询问相对 `$HOME` 的路径
@@ -95,8 +95,8 @@
 - [x] 成功 checkout 后再移动 bare 仓库到目标位置
 - [x] checkout / 移动失败时回滚备份并清理新写入的跟踪文件
 - [x] 支持空远端仓库（0 个文件）
-- [x] 导入成功后自动安装 `$DOTFILES_HOME/.config/dotfiles/base.txt`（缺失或为空则跳过）
-- [x] 扫描同目录其他 `*.txt` 可选包清单（直接子文件、排除 `base.txt`）
+- [x] 导入成功后自动安装 `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`（缺失或为空则跳过）
+- [x] 扫描 `packages/` 目录其他 `*.txt` 可选包清单（直接子文件、排除 `base.txt`）
 - [x] 交互式 TTY 下逐个询问 `[y/N]`，默认拒绝；非交互默认跳过
 - [x] 多个被选中的可选文件合并去重后一次安装
 - [x] 空或格式错误的可选文件跳过并提示
@@ -115,9 +115,16 @@
 - [x] `--dry-run` 只输出缺失项和将执行的命令
 - [x] 不支持 pacman 的环境明确报错
 - [x] 主仓库自动依赖读取路径：
-  `$DOTFILES_HOME/.config/dotfiles/base.txt`
+  `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`
 - [x] 可选包清单目录：
-  `$DOTFILES_HOME/.config/dotfiles/*.txt`
+  `$DOTFILES_HOME/.config/dotfiles/packages/*.txt`
+
+### 声明文件目录分类
+
+- [x] 独立仓库清单迁移到 `~/.config/dotfiles/repos/config.tsv`
+- [x] 包列表迁移到 `~/.config/dotfiles/packages/*.txt`
+- [x] 新增 `src/layout.ts` 统一管理声明文件路径
+- [ ] `excludes/paths.txt` 路径约定已预留，exclude 功能待实现
 
 ### 独立仓库清单管理
 

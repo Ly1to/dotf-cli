@@ -5,7 +5,8 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { reposConfigPath } from "./layout.js";
 
 export interface RepoEntry {
   name: string;
@@ -21,7 +22,7 @@ export class ConfigError extends Error {
 }
 
 export function configPath(home: string): string {
-  return join(home, ".config", "dotfiles", "config.tsv");
+  return reposConfigPath(home);
 }
 
 export function parseConfig(content: string): RepoEntry[] {

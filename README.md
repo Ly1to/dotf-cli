@@ -109,7 +109,7 @@ dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
 
 Target path resolution:
 
-1. If the URL already exists in `~/.config/dotfiles/config.tsv`, use its `path`.
+1. If the URL already exists in `~/.config/dotfiles/repos/config.tsv`, use its `path`.
 2. Otherwise use `--path` (relative to `$DOTFILES_HOME` or an absolute path inside it).
 3. Otherwise prompt for a target path interactively.
 
@@ -124,7 +124,7 @@ After a successful import of an unregistered repository, the CLI asks whether to
 
 ### `dotf repos` / `dotf repos scan` / `dotf repo add|rm`
 
-Manage the independent repository manifest `$DOTFILES_HOME/.config/dotfiles/config.tsv`.
+Manage the independent repository manifest `$DOTFILES_HOME/.config/dotfiles/repos/config.tsv`.
 
 ```bash
 dotf repos
@@ -174,7 +174,7 @@ Behavior:
 
 - Bare repository target: `$DOTFILES_REPO` (default `$DOTFILES_HOME/.dotfiles`).
 - Work-tree target: `$DOTFILES_HOME` (default `$HOME`).
-- Configures `status.showUntrackedFiles=no` and creates `info/exclude` entries for the main repo and backup directory.
+- Configures `status.showUntrackedFiles=no` and creates `info/exclude` entries for the main repo directory, backup directory, and `.gitconfig`.
 - Checks tracked files from remote `HEAD` for conflicts with existing files in `$HOME`.
 - Conflicts trigger a backup prompt with default `N`:
   - confirming backs up conflicting files to `~/.dotfiles-backup/<timestamp>/`;
@@ -184,8 +184,8 @@ Behavior:
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
 - After a successful import, prints a hint if global `user.name` / `user.email` is not configured.
-- After a successful import, automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/base.txt` when present.
-- Other `*.txt` files directly under `$DOTFILES_HOME/.config/dotfiles/` are optional package lists:
+- After a successful import, automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/packages/base.txt` when present.
+- Other `*.txt` files directly under `$DOTFILES_HOME/.config/dotfiles/packages/` are optional package lists:
   - in an interactive TTY, each file is offered with `[y/N]` (default `N`);
   - in non-interactive use, optional files are skipped;
   - selected optional files are merged, deduplicated, and installed in one pacman call.
@@ -196,8 +196,8 @@ Behavior:
 Install missing system packages from a plain-text package list using pacman.
 
 ```bash
-dotf deps ~/.config/dotfiles/base.txt
-dotf deps ~/.config/dotfiles/dev.txt --dry-run
+dotf deps ~/.config/dotfiles/packages/base.txt
+dotf deps ~/.config/dotfiles/packages/dev.txt --dry-run
 ```
 
 Package file format: one package per line, `#` comments and blank lines are ignored.

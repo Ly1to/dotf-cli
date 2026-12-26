@@ -22,7 +22,7 @@ fastfetch
 可选包列表示例：
 
 ```text
-# ~/.config/dotfiles/dev.txt
+# ~/.config/dotfiles/packages/dev.txt
 fzf
 ripgrep
 fd
@@ -75,13 +75,13 @@ dotf deps <file> [--dry-run]
 `dotf restore` 自动安装基础包：
 
 ```text
-$DOTFILES_HOME/.config/dotfiles/base.txt
+$DOTFILES_HOME/.config/dotfiles/packages/base.txt
 ```
 
 `dotf restore` 交互选择可选包：
 
 ```text
-$DOTFILES_HOME/.config/dotfiles/*.txt
+$DOTFILES_HOME/.config/dotfiles/packages/*.txt
 ```
 
 可选包扫描排除 `base.txt`、隐藏文件和子目录，只处理该目录的直接子文件。

@@ -49,7 +49,7 @@ dotf restore <github-ssh-url> [--no-deps]
 
 `restore` 成功后自动处理依赖：
 
-- `$DOTFILES_HOME/.config/dotfiles/base.txt`：自动安装
+- `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`：自动安装
 - 同目录其他 `*.txt`：交互式逐个询问 `[y/N]`，默认 `N`
 - 非交互环境跳过可选文件
 - `--no-deps`：跳过全部依赖安装
@@ -86,7 +86,7 @@ dotf repo rm <name...>
 清单文件：
 
 ```text
-$DOTFILES_HOME/.config/dotfiles/config.tsv
+$DOTFILES_HOME/.config/dotfiles/repos/config.tsv
 ```
 
 ## 基础命令

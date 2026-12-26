@@ -13,9 +13,9 @@
 2. **`Ly1to-dotfiles`**：主 dotfiles 配置仓库。
    - 本机上通过 bare repo + `work-tree=$HOME` 使用，bare 仓库默认位于 `~/.dotfiles`。
    - 跟踪 `.zshrc`、`.gitconfig`、`.config/yazi`、`.local/bin` 等零散配置。
-   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）、`base.txt`（恢复主仓库时自动安装的基础包）和其他 `*.txt`（可选包清单）。
+   - 还跟踪 `~/.config/dotfiles/` 下的分类声明文件：`repos/config.tsv`（独立仓库清单）、`packages/base.txt` 和 `packages/*.txt`（包清单），以及后续的 `excludes/paths.txt`（受保护路径清单）。
    - 不包含 `dotf-cli` 源码。
-3. **独立配置仓库**：`nvim`、`mpv` 等整个目录都是自定义配置的项目，各自作为独立 Git 仓库，登记在主仓库的 `config.tsv` 中。
+3. **独立配置仓库**：`nvim`、`mpv` 等整个目录都是自定义配置的项目，各自作为独立 Git 仓库，登记在主仓库的 `repos/config.tsv` 中。
 
 `dotf-cli` 不仅管理主仓库，也管理清单中的其他独立配置仓库；`Ly1to-dotfiles` 只是当前实例默认使用的主仓库。依赖安装采用“CLI 提供安装能力，主仓库提供包清单”的方式。
 
@@ -24,6 +24,21 @@
 - 主仓库：提供全部自定义子命令，并支持透传 git 命令。
 - 独立仓库：通过 `dotf repos` / `dotf repo ...` 查看和维护清单、查看状态、向指定仓库透传 git 命令，并通过 `dotf sync` 批量 clone / fast-forward。
 - `dotf doctor` 同时扫描主仓库和清单中已有独立仓库的敏感文件。
+
+## 声明文件目录
+
+```text
+$DOTFILES_HOME/.config/dotfiles/
+├── repos/
+│   └── config.tsv          # 独立仓库清单
+├── packages/
+│   ├── base.txt            # restore 自动安装的基础包
+│   └── *.txt               # restore 时可选的包列表
+└── excludes/
+    └── paths.txt           # 禁止主仓库跟踪的路径（exclude 功能后续实现）
+```
+
+`$DOTFILES_REPO/info/exclude` 是主仓库内部的运行时规则文件，不作为声明文件跟踪。
 
 ## 现状确认
 
@@ -98,7 +113,7 @@ dotf/
 ### `import <url> [--path <path>]`（当前已实现）
 
 - 只处理独立配置仓库；主 dotfiles 仓库（bare + work-tree）走单独的恢复流程。
-- 先规范化 URL，并与 `$DOTFILES_HOME/.config/dotfiles/config.tsv` 中的记录比较；命中则使用清单里的 `path`。
+- 先规范化 URL，并与 `$DOTFILES_HOME/.config/dotfiles/repos/config.tsv` 中的记录比较；命中则使用清单里的 `path`。
 - 未命中时使用 `--path`；未提供则交互询问相对 `$HOME` 的路径；非交互且无路径时报错。
 - `--path` 与清单路径不一致时报错。
 - 目标为文件、非空目录或不同 Git 仓库时，询问是否备份，默认 `N`；取消时不修改任何文件。
@@ -112,14 +127,14 @@ dotf/
 - 用于导入主 dotfiles 仓库，采用 bare repo + `work-tree=$DOTFILES_HOME`。
 - 目标 bare 仓库路径为 `$DOTFILES_REPO`（默认 `$DOTFILES_HOME/.dotfiles`）。
 - 先检查目标路径：不存在或为空目录则继续；已是同一仓库则报告 `already-imported`；已存在且不是同一仓库则拒绝覆盖。
-- 先 clone `--bare` 到临时目录，设置 `status.showUntrackedFiles=no`，写入 `info/exclude`（主仓库目录和备份目录）。
+- 先 clone `--bare` 到临时目录，设置 `status.showUntrackedFiles=no`，写入 `info/exclude`（主仓库目录、备份目录和 `.gitconfig`）。
 - 读取远端 HEAD 跟踪文件列表，检查 `$DOTFILES_HOME` 中已有同名文件：
   - 发现冲突时列出文件并询问是否备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/`，默认 `N`；
   - 拒绝时不修改任何文件；
   - 确认后备份冲突文件，再 checkout 到 `$DOTFILES_HOME`。
 - 空仓库也可正常导入，不执行 checkout，报告 0 个文件。
-- 导入成功后，如果 `$DOTFILES_HOME/.config/dotfiles/base.txt` 存在，自动执行与 `dotf deps` 相同的安装流程；文件不存在或为空则跳过。
-- 同时扫描同目录下其他 `*.txt`（直接子文件、非递归、排除 `base.txt`）作为可选包清单：
+- 导入成功后，如果 `$DOTFILES_HOME/.config/dotfiles/packages/base.txt` 存在，自动执行与 `dotf deps` 相同的安装流程；文件不存在或为空则跳过。
+- 同时扫描`packages/` 目录下其他 `*.txt`（直接子文件、非递归、排除 `base.txt`）作为可选包清单：
   - 交互式 TTY 下逐个展示并询问 `[y/N]`，默认拒绝；
   - 非交互环境默认跳过所有可选文件；
   - 多个被选中的文件合并去重后一次执行 pacman；
@@ -138,7 +153,7 @@ dotf/
 ### 环境与配置
 
 - `DOTFILES_REPO` 默认 `~/.dotfiles`，`DOTFILES_HOME` 默认 `~`。
-- 路径统一规范为绝对路径；配置清单固定为 `$DOTFILES_HOME/.config/dotfiles/config.tsv`。
+- 路径统一规范为绝对路径；配置清单固定为 `$DOTFILES_HOME/.config/dotfiles/repos/config.tsv`。
 - TSV 解析忽略空行和 `#` 注释，严格校验每行 3 列；`path` 必须限制在 `DOTFILES_HOME` 内。
 - `repo add/rm` 写回时保留注释和原始顺序，采用临时文件 + rename 的原子写入。
 
@@ -226,7 +241,7 @@ fastfetch
 - 不增加额外的确认提示，由 pacman 自身负责交互确认。
 - `--dry-run` 只输出缺失项和将执行的命令，不修改系统。
 - 如果 `pacman` 不存在则明确报错；暂不支持 AUR 包（例如 `zinit`）和其他发行版包管理器。
-- 清单文件由用户显式传入；典型位置是 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/base.txt` 及其他可选 `*.txt`。
+- 清单文件由用户显式传入；典型位置是 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/packages/base.txt` 及其他可选 `*.txt`。
 
 ### `doctor`
 

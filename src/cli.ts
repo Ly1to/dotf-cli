@@ -49,7 +49,7 @@ import {
   type GitUser,
 } from "./user.js";
 
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -90,7 +90,7 @@ Examples:
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
-  dotf deps ~/.config/dotfiles/base.txt
+  dotf deps ~/.config/dotfiles/packages/base.txt
 
 Environment:
   DOTFILES_HOME   Working home / work-tree (default: $HOME)

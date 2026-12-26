@@ -7,6 +7,11 @@ import {
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import {
+  basePackagesPath,
+  dotfilesDirForHome,
+  packagesDirForHome,
+} from "./layout.js";
+import {
   runCaptureCommand,
   runInteractiveCommand,
   type CaptureRunner,
@@ -60,15 +65,15 @@ const PACKAGE_NAME = /^[A-Za-z0-9@._+-]+$/;
 export const BASE_PACKAGES_FILENAME = "base.txt";
 
 export function dotfilesConfigDir(home: string): string {
-  return resolve(home, ".config", "dotfiles");
+  return dotfilesDirForHome(home);
 }
 
 export function basePackagesFileForHome(home: string): string {
-  return resolve(dotfilesConfigDir(home), BASE_PACKAGES_FILENAME);
+  return basePackagesPath(home);
 }
 
 export function optionalPackagesFilesForHome(home: string): string[] {
-  const dir = dotfilesConfigDir(home);
+  const dir = packagesDirForHome(home);
   if (!existsSync(dir)) {
     return [];
   }

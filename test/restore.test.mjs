@@ -325,7 +325,7 @@ test("CLI restore runs deps when base.txt exists", () => {
   try {
     const source = makeSourceRepo(root, {
       ".zshrc": "cli zsh\n",
-      ".config/dotfiles/base.txt": "zsh\n",
+      ".config/dotfiles/packages/base.txt": "zsh\n",
     });
     const configPath = join(root, "gitconfig");
     writeFileSync(
@@ -352,7 +352,7 @@ test("CLI restore runs deps when base.txt exists", () => {
     assert.match(result.stdout, /total       1/);
     assert.match(result.stdout, /status      up-to-date/);
     assert.equal(
-      readFileSync(join(home, ".config/dotfiles/base.txt"), "utf8"),
+      readFileSync(join(home, ".config/dotfiles/packages/base.txt"), "utf8"),
       "zsh\n",
     );
   } finally {
@@ -365,8 +365,8 @@ test("CLI restore --no-deps skips dependency installation", () => {
   try {
     const source = makeSourceRepo(root, {
       ".zshrc": "cli zsh\n",
-      ".config/dotfiles/base.txt": "zsh\n",
-      ".config/dotfiles/dev.txt": "fzf\n",
+      ".config/dotfiles/packages/base.txt": "zsh\n",
+      ".config/dotfiles/packages/dev.txt": "fzf\n",
     });
     const configPath = join(root, "gitconfig");
     writeFileSync(
@@ -405,8 +405,8 @@ test("CLI restore installs base.txt and skips optional txt files when non-intera
   try {
     const source = makeSourceRepo(root, {
       ".zshrc": "cli zsh\n",
-      ".config/dotfiles/base.txt": "zsh\n",
-      ".config/dotfiles/dev.txt": "fzf\n",
+      ".config/dotfiles/packages/base.txt": "zsh\n",
+      ".config/dotfiles/packages/dev.txt": "fzf\n",
     });
     const configPath = join(root, "gitconfig");
     writeFileSync(
@@ -442,7 +442,7 @@ test("CLI restore installs base.txt and skips optional txt files when non-intera
 test("optional package file discovery and selection", async () => {
   const { root, home } = tempHome();
   try {
-    const dir = join(home, ".config/dotfiles");
+    const dir = join(home, ".config/dotfiles/packages");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "base.txt"), "zsh\n");
     writeFileSync(join(dir, "dev.txt"), "fzf\nripgrep\n");

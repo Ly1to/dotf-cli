@@ -19,7 +19,7 @@ function setup() {
   const root = mkdtempSync(join(tmpdir(), "dotf-repos-test-"));
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
-  const configPath = join(home, ".config/dotfiles/config.tsv");
+  const configPath = join(home, ".config/dotfiles/repos/config.tsv");
 
   const git = (args) => {
     const result = spawnSync("git", args, { encoding: "utf8" });
