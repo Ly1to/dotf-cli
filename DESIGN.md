@@ -120,12 +120,14 @@ dotf/
 - TSV 解析忽略空行和 `#` 注释，严格校验每行 3 列；`path` 必须限制在 `DOTFILES_HOME` 内。
 - `repo add/rm` 写回时保留注释和原始顺序，采用临时文件 + rename 的原子写入。
 
-### `init`
+### `init`（当前已实现）
 
-- 创建 bare repo，并显式把 `HEAD` 指向 `main`。
+- 创建 bare repo，并显式把 `HEAD` 指向 `refs/heads/main`。
 - 设置本地配置 `status.showUntrackedFiles=no`。
-- 创建 `info/exclude` 模板，至少包含 `/.dotfiles/`，避免误把仓库自身加进去。
-- 重复执行应提示“已初始化”，不要直接破坏现有仓库。
+- 创建 `info/exclude`，写入主仓库目录和备份目录（均相对于 `$DOTFILES_HOME`）。
+- 允许目标不存在或为已存在的空目录。
+- 目标已是 bare repo 时报告 `already-initialized`，保留现有内容并确保配置和 exclude 项存在。
+- 目标是非空非 Git 目录或非 bare 仓库时报错拒绝覆盖。
 - 不自动 commit。
 
 ### `adopt`

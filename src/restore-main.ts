@@ -1,19 +1,17 @@
 import {
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   rmdirSync,
-  writeFileSync,
 } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { backupBaseFor } from "./backup.js";
-import { relativeInside, type DotfEnv } from "./env.js";
+import type { DotfEnv } from "./env.js";
 import { runGit, type GitRunner } from "./git.js";
+import { ensureExcludeFile } from "./main-repo-config.js";
 import { isAffirmative, type Prompter } from "./prompt.js";
 import { githubRepoIdentity, parseGithubSshUrl } from "./repo-url.js";
 
@@ -291,35 +289,6 @@ function countHeadFiles(repoPath: string, run: GitRunner): number {
     return 0;
   }
   return result.stdout.split("\0").filter(Boolean).length;
-}
-
-function ensureExcludeFile(env: DotfEnv, repoPath: string): void {
-  const excludePath = join(repoPath, "info", "exclude");
-  const existing = existsSync(excludePath) ? readFileSync(excludePath, "utf8") : "";
-  const wanted: string[] = [];
-
-  const repoRel = relativeInside(env.home, env.repoPath);
-  if (repoRel !== null) {
-    wanted.push(`/${repoRel.split(sep).join("/")}/`);
-  }
-  const backupRel = relativeInside(env.home, env.backupRoot);
-  if (backupRel !== null) {
-    wanted.push(`/${backupRel.split(sep).join("/")}/`);
-  }
-
-  const existingLines = new Set(existing.split(/\r?\n/).map((line) => line.trim()));
-  const missing = wanted.filter((line) => !existingLines.has(line));
-  if (missing.length === 0) {
-    return;
-  }
-
-  mkdirSync(dirname(excludePath), { recursive: true });
-  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-  writeFileSync(
-    excludePath,
-    `${existing}${separator}${missing.join("\n")}\n`,
-    "utf8",
-  );
 }
 
 function checkGitResult(result: ReturnType<GitRunner>, message: string): void {

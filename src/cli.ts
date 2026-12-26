@@ -17,12 +17,17 @@ import {
   type ImportResult,
 } from "./import-repo.js";
 import { Prompt } from "./prompt.js";
+import {
+  initMainRepo,
+  InitError,
+  type InitResult,
+} from "./init.js";
 import { runMainGit } from "./main-repo.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -31,6 +36,7 @@ Usage:
   dotf --version|-v              Show version
   dotf                           Run git status on the main dotfiles repository
   dotf <git-args...>             Pass git arguments to the main dotfiles repository
+  dotf init                      Initialize the local main bare repository
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
@@ -43,6 +49,7 @@ Examples:
   dotf add -p
   dotf commit -m "update config"
   dotf log --oneline
+  dotf init
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
@@ -69,6 +76,10 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  if (argv[0] === "init") {
+    return handleInit(argv);
+  }
+
   if (argv[0] === "status") {
     return handleStatus(argv);
   }
@@ -86,6 +97,39 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   return runMainGit(resolveDotfEnv(), argv);
+}
+
+function handleInit(argv: string[]): number {
+  if (argv.length !== 1) {
+    process.stderr.write("dotf: init does not accept arguments\n\n");
+    process.stderr.write("Usage: dotf init\n");
+    return 2;
+  }
+
+  try {
+    const result = initMainRepo(resolveDotfEnv());
+    printInitResult(result);
+    return 0;
+  } catch (error) {
+    if (error instanceof InitError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+}
+
+function printInitResult(result: InitResult): void {
+  process.stdout.write(`repository  ${result.repoPath}\n`);
+  process.stdout.write(`branch      ${result.branch ?? "-"}\n`);
+  process.stdout.write(`status      ${result.state}\n`);
 }
 
 function handleStatus(argv: string[]): number {

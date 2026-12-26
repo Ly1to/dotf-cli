@@ -13,6 +13,17 @@
   - `DOTFILES_REPO`：主 bare 仓库路径，默认 `$DOTFILES_HOME/.dotfiles`
 - [x] 参数错误、操作失败返回非零退出码
 
+### 主仓库初始化
+
+- [x] `dotf init`：初始化本地 bare repo
+- [x] 显式设置 `HEAD` 为 `refs/heads/main`
+- [x] 设置 `status.showUntrackedFiles=no`
+- [x] 创建 `info/exclude`，包含 `/.dotfiles/` 和 `/.dotfiles-backup/`
+- [x] 支持已存在的空目录
+- [x] 重复执行返回 `already-initialized`，保留现有内容
+- [x] 拒绝非空非 Git 目录或非 bare 仓库
+- [x] 不自动 commit
+
 ### 主仓库 git 透传
 
 - [x] `dotf`（无参数）执行主仓库的 `git status`
@@ -89,13 +100,12 @@
 ### 基础测试
 
 - [x] `status`、`import`、`restore`、`deps`、主仓库 git 透传测试
-- [x] 当前测试总数：46，全部通过
+- [x] 当前测试总数：52，全部通过
 
 ## 待实现
 
-### 主仓库初始化与维护
+### 主仓库维护
 
-- [ ] `dotf init`：初始化本地 bare repo、设置 `HEAD=main`、`status.showUntrackedFiles=no`、创建 `info/exclude`
 - [ ] `dotf adopt <path...>`：显式把 `$HOME` 下路径加入主仓库
   - 拒绝越界路径
   - 拒绝嵌套独立 Git 仓库

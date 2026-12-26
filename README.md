@@ -4,6 +4,24 @@ Manage dotfiles and standalone configuration repositories.
 
 ## Implemented
 
+### `dotf init`
+
+Initialize the local main bare repository:
+
+```bash
+dotf init
+```
+
+Behavior:
+
+- Creates a bare repository at `$DOTFILES_REPO` (default `$DOTFILES_HOME/.dotfiles`).
+- Sets `HEAD` to `refs/heads/main`.
+- Sets `status.showUntrackedFiles=no`.
+- Creates `info/exclude` entries for the main repo directory and `.dotfiles-backup/`.
+- Re-running on an existing bare repository reports `already-initialized` and preserves existing content.
+- Accepts an existing empty directory; refuses a non-empty directory or non-bare Git repository.
+- Does not create a commit.
+
 ### Main repository git passthrough
 
 `dotf` wraps the main dotfiles repository as:
@@ -31,7 +49,7 @@ dotf diff
 dotf rm .old-config
 ```
 
-Custom commands take precedence: `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
+Custom commands take precedence: `init`, `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
 
 ### `dotf status <github-ssh-url>`
 
