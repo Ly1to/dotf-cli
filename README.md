@@ -148,4 +148,4 @@ pnpm add --global .
 
 `pnpm add --global .` links the local package so `dotf` is available in `~/.local/share/pnpm/bin`.
 
-See [DESIGN.md](DESIGN.md) for the full planned CLI design.
+See [FEATURES.md](FEATURES.md) for implemented and planned features, and [DESIGN.md](DESIGN.md) for the full planned CLI design.
