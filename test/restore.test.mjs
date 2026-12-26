@@ -105,6 +105,7 @@ test("restore imports a fresh main repository and checks out files", async () =>
     const source = makeSourceRepo(root, {
       ".zshrc": "new zsh\n",
       ".config/yazi/yazi.toml": "yazi\n",
+      ".config/dotfiles/excludes/paths.txt": ".config/secret\n",
     });
 
     const result = await withRewrite(root, source, () =>
@@ -116,7 +117,7 @@ test("restore imports a fresh main repository and checks out files", async () =>
 
     assert.equal(result.state, "imported");
     assert.equal(result.branch, "main");
-    assert.equal(result.files, 2);
+    assert.equal(result.files, 3);
     assert.equal(result.backupPath, null);
     assert.equal(readFileSync(join(home, ".zshrc"), "utf8"), "new zsh\n");
     assert.equal(
@@ -138,6 +139,7 @@ test("restore imports a fresh main repository and checks out files", async () =>
     assert.match(exclude, /\/\.dotfiles\//);
     assert.match(exclude, /\/\.dotfiles-backup\//);
     assert.match(exclude, /^\/\.gitconfig$/m);
+    assert.match(exclude, /^\/\.config\/secret$/m);
     assert.deepEqual(
       readdirSync(home).filter((name) => name.startsWith(".dotf-restore-")),
       [],

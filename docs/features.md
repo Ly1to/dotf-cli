@@ -124,7 +124,9 @@
 - [x] 独立仓库清单迁移到 `~/.config/dotfiles/repos/config.tsv`
 - [x] 包列表迁移到 `~/.config/dotfiles/packages/*.txt`
 - [x] 新增 `src/layout.ts` 统一管理声明文件路径
-- [ ] `excludes/paths.txt` 路径约定已预留，exclude 功能待实现
+- [x] `dotf exclude` 写入 `excludes/paths.txt` 并同步 `info/exclude`
+- [x] `dotf add` 按 `excludes/paths.txt` 和 `info/exclude` 强制拒绝受保护路径
+- [x] `dotf add` 拒绝 `.gitconfig`、嵌套仓库、宽泛 `$HOME` pathspec，并自动撤销误暂存的排除文件
 
 ### 独立仓库清单管理
 
@@ -140,20 +142,15 @@
 
 ### 基础测试
 
-- [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、主仓库 git 透传测试
-- [x] 当前测试总数：70，全部通过
+- [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、`exclude`、主仓库 git 透传测试
+- [x] 当前测试总数：78，全部通过
 
 ## 待实现
 
 ### 主仓库维护
 
-- [ ] `dotf adopt <path...>`：显式把 `$HOME` 下路径加入主仓库
-  - 拒绝越界路径
-  - 拒绝嵌套独立 Git 仓库
-  - 拒绝被 `info/exclude` 忽略的路径
-  - 敏感路径警告/拒绝
-- [ ] `dotf exclude <path...>`：向 `$DOTFILES_REPO/info/exclude` 追加排除项
 - [ ] `dotf init --remote <url>` 或等价主仓库初始化方式（可评估是否与 `restore` 合并）
+- [ ] `dotf exclude --list` / `--rm`（可选扩展）
 
 ### 独立仓库管理扩展
 

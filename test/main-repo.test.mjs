@@ -165,7 +165,7 @@ test("dotf refuses to track .gitconfig via add", () => {
   }
 });
 
-test("dotf add broad pathspec does not leave .gitconfig staged", () => {
+test("dotf refuses broad pathspec targeting HOME", () => {
   const ctx = setup();
   try {
     writeFileSync(join(ctx.home, ".gitconfig"), "[user]\n\tname = Test\n");
@@ -173,10 +173,44 @@ test("dotf add broad pathspec does not leave .gitconfig staged", () => {
 
     const add = ctx.runCli(["add", "."], { cwd: ctx.home });
     assert.equal(add.status, 1);
+    assert.match(add.stderr, /refusing broad pathspec targeting \$HOME/);
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
+    assert.doesNotMatch(files, /\.gitconfig/);
+    assert.doesNotMatch(files, /\.zshrc/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf add glob does not leave .gitconfig staged", () => {
+  const ctx = setup();
+  try {
+    writeFileSync(join(ctx.home, ".gitconfig"), "[user]\n\tname = Test\n");
+    writeFileSync(join(ctx.home, ".zshrc"), "# zsh\n");
+
+    const add = ctx.runCli(["add", ".git*"], { cwd: ctx.home });
+    assert.equal(add.status, 1);
     assert.match(add.stderr, /refusing to track \.gitconfig/);
 
     const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
     assert.doesNotMatch(files, /\.gitconfig/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf rejects adding a nested git repository path", () => {
+  const ctx = setup();
+  try {
+    mkdirSync(join(ctx.home, ".config/nvim/.git"), { recursive: true });
+
+    const add = ctx.runCli(["add", ".config/nvim"], { cwd: ctx.home });
+    assert.equal(add.status, 1);
+    assert.match(add.stderr, /nested git repository: \.config\/nvim/);
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
+    assert.equal(files.trim(), "");
   } finally {
     ctx.cleanup();
   }

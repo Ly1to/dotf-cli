@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { getTrackedFiles } from "./add-guard.js";
 import { ConfigError, configPath } from "./config.js";
 import {
   basePackagesFileForHome,
@@ -15,6 +16,10 @@ import {
 } from "./deps.js";
 import { resolveDotfEnv } from "./env.js";
 import {
+  appendExcludePaths,
+  normalizeExcludeInput,
+} from "./exclude.js";
+import {
   importIndependentRepo,
   ImportError,
   type ImportResult,
@@ -25,6 +30,8 @@ import {
   InitError,
   type InitResult,
 } from "./init.js";
+import { excludesPathsPath } from "./layout.js";
+import { ensureExcludeFile } from "./main-repo-config.js";
 import { runMainGit } from "./main-repo.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import {
@@ -49,7 +56,7 @@ import {
   type GitUser,
 } from "./user.js";
 
-const VERSION = "0.13.0";
+const VERSION = "0.14.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -62,6 +69,7 @@ Usage:
                                  pull, push, reset, rm, show, status
   dotf init                      Initialize the local main bare repository
   dotf user [<name> <email>]     Show or set global git user.name and user.email
+  dotf exclude <path...>         Record paths excluded from the main repository
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
@@ -80,6 +88,7 @@ Examples:
   dotf commit -m "update config"
   dotf log --oneline
   dotf init
+  dotf exclude .config/nvim
   dotf user
   dotf user LycOorWSL elst.george7@gmail.com
   dotf repos
@@ -119,6 +128,10 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "user") {
     return handleUser(argv);
+  }
+
+  if (argv[0] === "exclude") {
+    return handleExclude(argv);
   }
 
   if (argv[0] === "repos") {
@@ -411,6 +424,87 @@ function printMissingGitUserHint(): void {
     }
   } catch {
     // The restore itself succeeded; do not fail on an identity check error.
+  }
+}
+
+function handleExclude(argv: string[]): number {
+  const args = argv.slice(1);
+  const rawPaths: string[] = [];
+  let afterSeparator = false;
+
+  for (const arg of args) {
+    if (!afterSeparator && arg === "--") {
+      afterSeparator = true;
+      continue;
+    }
+    if (!afterSeparator && arg.startsWith("-")) {
+      process.stderr.write(`dotf: unknown option: ${arg}\n\n`);
+      process.stderr.write("Usage: dotf exclude <path...>\n");
+      return 2;
+    }
+    rawPaths.push(arg);
+  }
+
+  if (rawPaths.length === 0) {
+    process.stderr.write("dotf: exclude requires at least one path\n\n");
+    process.stderr.write("Usage: dotf exclude <path...>\n");
+    return 2;
+  }
+
+  const env = resolveDotfEnv();
+  if (!existsSync(env.repoPath)) {
+    process.stderr.write(`dotf: dotfiles repository not found at ${env.repoPath}\n`);
+    process.stderr.write(
+      "Run `dotf init` or `dotf restore <github-ssh-url>` first.\n",
+    );
+    return 1;
+  }
+
+  let normalized;
+  try {
+    normalized = rawPaths.map((raw) => normalizeExcludeInput(env, raw));
+  } catch (error) {
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+
+  try {
+    const result = appendExcludePaths(env, normalized);
+    ensureExcludeFile(env, env.repoPath);
+
+    const tracked = getTrackedFiles(env);
+    for (const path of normalized) {
+      const isTracked = [...tracked].some(
+        (file) => file === path.relative || file.startsWith(`${path.relative}/`),
+      );
+      if (isTracked) {
+        process.stderr.write(
+          `dotf: warning: path is already tracked by the main repository: ${path.relative}\n`,
+        );
+      }
+    }
+
+    process.stdout.write(`config      ${excludesPathsPath(env.home)}\n`);
+    process.stdout.write(`exclude     ${join(env.repoPath, "info", "exclude")}\n`);
+    process.stdout.write(
+      `status      ${result.added.length > 0 ? "excluded" : "already-excluded"}\n`,
+    );
+    if (result.added.length > 0) {
+      process.stdout.write(`added       ${result.added.join(", ")}\n`);
+    }
+    if (result.existing.length > 0) {
+      process.stdout.write(`existing    ${result.existing.join(", ")}\n`);
+    }
+    return 0;
+  } catch (error) {
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
   }
 }
 

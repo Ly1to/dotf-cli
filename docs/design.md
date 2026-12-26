@@ -35,7 +35,7 @@ $DOTFILES_HOME/.config/dotfiles/
 │   ├── base.txt            # restore 自动安装的基础包
 │   └── *.txt               # restore 时可选的包列表
 └── excludes/
-    └── paths.txt           # 禁止主仓库跟踪的路径（exclude 功能后续实现）
+    └── paths.txt           # 禁止主仓库跟踪的路径
 ```
 
 `$DOTFILES_REPO/info/exclude` 是主仓库内部的运行时规则文件，不作为声明文件跟踪。
@@ -61,7 +61,6 @@ dotf/
 │   ├── config.ts         # config.tsv 解析、校验、原子写回
 │   └── commands/
 │       ├── init.ts
-│       ├── adopt.ts
 │       ├── exclude.ts
 │       ├── repos.ts
 │       ├── sync.ts
@@ -167,20 +166,27 @@ dotf/
 - 目标是非空非 Git 目录或非 bare 仓库时报错拒绝覆盖。
 - 不自动 commit。
 
-### `adopt`
+### `exclude <path...>`（当前已实现）
 
-- 只接受显式路径，默认按 `$HOME` 相对路径解释，也支持 `~/...` 和位于 `$HOME` 内的绝对路径。
-- 校验路径存在且不越出 `DOTFILES_HOME`。
-- 拒绝把内嵌 Git 仓库的路径加入主仓库，避免形成 gitlink；提示应登记为独立仓库。
-- 被 `info/exclude` 忽略的路径应报错并说明原因，不能静默加入。
-- 只执行 `git add`，不自动 commit。
-- 对 `.ssh`、history、token 等敏感路径给出明确警告或拒绝，最终由 `doctor` 做全面检查。
+- 不单独使用 `adopt`；安全校验合并到 `dotf add`。
+- 将规范化后的相对路径写入 `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`，保留注释和顺序，去重。
+- 同时同步到 `$DOTFILES_REPO/info/exclude`：
+  - 目录追加末尾 `/`；
+  - 与内置的 `/.gitconfig`、主仓库目录、备份目录规则合并。
+- 拒绝主仓库不存在时执行。
+- 拒绝越出 `DOTFILES_HOME` 的路径。
+- 拒绝排除 `$DOTFILES_HOME/.config/dotfiles` 自身及其内容。
+- 若路径已经被跟踪，只警告，不自动取消跟踪。
+- 同步时机：`init` / `restore` 会在 checkout 后重新同步 `paths.txt` 到 `info/exclude`。
 
-### `exclude`
+### `add` 的安全保护（当前已实现）
 
-- 写入 `$DOTFILES_REPO/info/exclude`，目录统一规范为末尾带 `/`。
-- 去重，保持原有内容。
-- 若该路径已经被跟踪，提示 exclude 不会自动取消跟踪。
+- 硬编码拒绝 `.gitconfig`。
+- 读取 `excludes/paths.txt`，拒绝等于或位于排除路径下的路径。
+- 通过 `git check-ignore --no-index` 检查 `info/exclude` 规则，`-f` 也不能绕过。
+- 拒绝显式指向嵌套独立 Git 仓库的路径。
+- 拒绝指向 `$DOTFILES_HOME` 或更高层的宽泛 pathspec。
+- `git add` 后对比新增 index 文件，如果仍有被排除文件（如 glob 或宽泛 pathspec 绕过），自动从 index 移出并返回非零。
 
 ### `repos` 与 `repo`（当前已实现）
 

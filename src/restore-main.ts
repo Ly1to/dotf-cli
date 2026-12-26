@@ -198,6 +198,7 @@ export async function restoreMainRepo(
       );
     }
 
+    ensureExcludeFile(env, env.repoPath);
     cleanupStaging(stagingParent);
 
     return {

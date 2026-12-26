@@ -5,11 +5,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { relativeInside, type DotfEnv } from "./env.js";
+import type { DotfEnv } from "./env.js";
+import { excludePatternsForEnv } from "./exclude.js";
+import { relativeInside } from "./env.js";
 
 /**
- * Ensure the main repository's info/exclude contains the main repo path
- * and backup directory when they live inside the work-tree.
+ * Ensure the main repository's info/exclude contains built-in protected paths
+ * plus paths recorded in the tracked excludes/paths.txt manifest.
  */
 export function ensureExcludeFile(env: DotfEnv, repoPath: string): void {
   const excludePath = join(repoPath, "info", "exclude");
@@ -24,9 +26,10 @@ export function ensureExcludeFile(env: DotfEnv, repoPath: string): void {
   if (backupRel !== null) {
     wanted.push(`/${backupRel.split(sep).join("/")}/`);
   }
+  wanted.push(...excludePatternsForEnv(env));
 
   const existingLines = new Set(existing.split(/\r?\n/).map((line) => line.trim()));
-  const missing = wanted.filter((line) => !existingLines.has(line));
+  const missing = [...new Set(wanted)].filter((line) => !existingLines.has(line));
   if (missing.length === 0) {
     return;
   }

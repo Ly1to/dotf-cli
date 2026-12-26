@@ -16,12 +16,38 @@ add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
 
 其他 git 子命令会被拒绝并返回退出码 2。
 
-`.gitconfig` 受保护：`dotf add .gitconfig`（包括 `-f` 或宽泛路径）会被拒绝，`info/exclude` 包含 `/.gitconfig`。
+`dotf add` 的额外保护：
+
+- 拒绝 `.gitconfig`（包括 `-f` 和 glob）
+- 拒绝 `excludes/paths.txt` 中的路径
+- 拒绝 `info/exclude` 中的路径
+- 拒绝指向 `$HOME` 本身的宽泛 pathspec（如在家目录执行 `dotf add .`）
+- 拒绝嵌套的独立 Git 仓库路径
+- 被排除文件如果因宽泛 pathspec 进入 index，会自动移出并返回非零
 
 相对路径按当前工作目录解析：
 
 ```bash
 cd ~/.config/yazi && dotf add yazi.toml
+```
+
+## 排除主仓库路径
+
+```bash
+dotf exclude <path...>
+```
+
+- 将路径写入 `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`
+- 同步写入 `$DOTFILES_REPO/info/exclude`
+- 路径必须在 `$DOTFILES_HOME` 内
+- 不允许排除 `.config/dotfiles` 目录或其内容
+- 去重并保留已有注释和顺序
+- 如果路径已被主仓库跟踪，仅警告，不自动取消跟踪
+
+示例：
+
+```bash
+dotf exclude .config/nvim .config/mpv
 ```
 
 ## 初始化、身份与远程状态
@@ -50,7 +76,7 @@ dotf restore <github-ssh-url> [--no-deps]
 `restore` 成功后自动处理依赖：
 
 - `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`：自动安装
-- 同目录其他 `*.txt`：交互式逐个询问 `[y/N]`，默认 `N`
+- `$DOTFILES_HOME/.config/dotfiles/packages/` 下其他 `*.txt`：交互式逐个询问 `[y/N]`，默认 `N`
 - 非交互环境跳过可选文件
 - `--no-deps`：跳过全部依赖安装
 

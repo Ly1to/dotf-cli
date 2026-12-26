@@ -70,7 +70,28 @@ dotf rm .old-config
 
 Any other git subcommand is rejected with exit code 2 and an explanatory message.
 
-`.gitconfig` is protected: `dotf add .gitconfig` (including `-f` or broad pathspecs) is refused, and `info/exclude` includes `/.gitconfig`. Use `dotf user` instead.
+`dotf add` is guarded:
+
+- `.gitconfig` is refused (including `-f` and globs); use `dotf user` instead
+- paths listed in `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt` are refused
+- paths ignored by `info/exclude` are refused, even with `-f`
+- broad pathspecs targeting `$HOME` (e.g. `dotf add .` from home) are refused
+- explicit nested Git repository paths are refused
+- any excluded files that slip into the index through a glob are removed automatically and the command returns non-zero
+
+### `dotf exclude <path...>`
+
+Record paths that must not be tracked by the main repository:
+
+```bash
+dotf exclude .config/nvim .config/mpv
+```
+
+- Writes to `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`
+- Syncs rules into `$DOTFILES_REPO/info/exclude`
+- Paths must be inside `$DOTFILES_HOME`; cannot exclude `.config/dotfiles` itself or its contents
+- Warns if a path is already tracked (does not untrack it)
+- Does not delete local files
 
 Custom commands take precedence: `init`, `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
 
@@ -184,7 +205,7 @@ Behavior:
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
 - After a successful import, prints a hint if global `user.name` / `user.email` is not configured.
-- After a successful import, automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/packages/base.txt` when present.
+- After a successful import, syncs `excludes/paths.txt` into `info/exclude` and automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/packages/base.txt` when present.
 - Other `*.txt` files directly under `$DOTFILES_HOME/.config/dotfiles/packages/` are optional package lists:
   - in an interactive TTY, each file is offered with `[y/N]` (default `N`);
   - in non-interactive use, optional files are skipped;
