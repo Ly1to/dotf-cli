@@ -143,6 +143,45 @@ test("dotf allows read-only git commands in the allowlist", () => {
   }
 });
 
+test("dotf refuses to track .gitconfig via add", () => {
+  const ctx = setup();
+  try {
+    writeFileSync(join(ctx.home, ".gitconfig"), "[user]\n\tname = Test\n");
+
+    const explicit = ctx.runCli(["add", ".gitconfig"], { cwd: ctx.home });
+    assert.equal(explicit.status, 1);
+    assert.match(explicit.stderr, /refusing to track \.gitconfig/);
+    assert.match(explicit.stderr, /dotf user <name> <email>/);
+    assert.equal(
+      ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout.trim(),
+      "",
+    );
+
+    const forced = ctx.runCli(["add", "-f", ".gitconfig"], { cwd: ctx.home });
+    assert.equal(forced.status, 1);
+    assert.match(forced.stderr, /refusing to track \.gitconfig/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf add broad pathspec does not leave .gitconfig staged", () => {
+  const ctx = setup();
+  try {
+    writeFileSync(join(ctx.home, ".gitconfig"), "[user]\n\tname = Test\n");
+    writeFileSync(join(ctx.home, ".zshrc"), "# zsh\n");
+
+    const add = ctx.runCli(["add", "."], { cwd: ctx.home });
+    assert.equal(add.status, 1);
+    assert.match(add.stderr, /refusing to track \.gitconfig/);
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
+    assert.doesNotMatch(files, /\.gitconfig/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 test("dotf reports missing main repository before running git", () => {
   const root = mkdtempSync(join(tmpdir(), "dotf-main-test-"));
   const home = join(root, "home");

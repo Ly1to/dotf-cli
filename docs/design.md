@@ -127,6 +127,14 @@ dotf/
 - 提供 `--no-deps` 显式跳过自动依赖安装（包括 `base.txt` 和可选文件）；`already-imported` 和非 `imported` 状态不会触发依赖安装。
 - checkout 或移动失败时尽量删除新写入的跟踪文件并回滚备份。
 
+### `user [<name> <email>]`（当前已实现）
+
+- 无参数：查看全局 `user.name` / `user.email`。
+- 两个参数：通过 `git config --global --replace-all` 写入全局身份。
+- 不把身份保存到主仓库或独立文件。
+- `restore` 成功后检查全局身份，缺失时只输出提示，不自动设置、不询问。
+- 保护 `.gitconfig`：`init` / `restore` 的 `info/exclude` 包含 `/.gitconfig`；`dotf add` 显式或通过 `-f`/宽泛 pathspec 尝试跟踪 `.gitconfig` 时拒绝，并将已暂存的 `.gitconfig` 移出 index。
+
 ### 环境与配置
 
 - `DOTFILES_REPO` 默认 `~/.dotfiles`，`DOTFILES_HOME` 默认 `~`。

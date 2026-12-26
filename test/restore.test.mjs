@@ -137,6 +137,7 @@ test("restore imports a fresh main repository and checks out files", async () =>
     const exclude = readFileSync(join(env.repoPath, "info/exclude"), "utf8");
     assert.match(exclude, /\/\.dotfiles\//);
     assert.match(exclude, /\/\.dotfiles-backup\//);
+    assert.match(exclude, /^\/\.gitconfig$/m);
     assert.deepEqual(
       readdirSync(home).filter((name) => name.startsWith(".dotf-restore-")),
       [],
@@ -293,6 +294,7 @@ test("CLI restore imports main repository", () => {
     assert.match(result.stdout, /status      imported/);
     assert.match(result.stdout, /branch      main/);
     assert.match(result.stdout, /files       1/);
+    assert.match(result.stdout, /user        not configured \(run: dotf user <name> <email>\)/);
     assert.match(result.stdout, /deps        skipped \(base\.txt not found\)/);
     assert.equal(readFileSync(join(home, ".zshrc"), "utf8"), "cli zsh\n");
   } finally {

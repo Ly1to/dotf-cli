@@ -16,20 +16,24 @@ add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
 
 其他 git 子命令会被拒绝并返回退出码 2。
 
+`.gitconfig` 受保护：`dotf add .gitconfig`（包括 `-f` 或宽泛路径）会被拒绝，`info/exclude` 包含 `/.gitconfig`。
+
 相对路径按当前工作目录解析：
 
 ```bash
 cd ~/.config/yazi && dotf add yazi.toml
 ```
 
-## 初始化与远程状态
+## 初始化、身份与远程状态
 
 ```bash
 dotf init
+dotf user [<name> <email>]
 dotf status <github-ssh-url>
 ```
 
 - `init`：创建本地 bare 主仓库，设置 `HEAD=main`、`status.showUntrackedFiles=no`、`info/exclude`
+- `user`：查看或设置全局 `user.name` / `user.email`；不把身份保存到 dotfiles 仓库
 - `status <url>`：用 `git ls-remote` 查询远端状态，输出 `ok` / `empty` / `unreachable`
 
 ## 导入仓库
@@ -40,7 +44,7 @@ dotf restore <github-ssh-url> [--no-deps]
 ```
 
 - `import`：导入独立配置仓库，目标路径来自 `config.tsv`、`--path` 或交互询问
-- `restore`：导入主 dotfiles 仓库（bare + work-tree）
+- `restore`：导入主 dotfiles 仓库（bare + work-tree）；完成后若全局 git 身份缺失会输出提示
 - 冲突时询问是否备份，默认 `N`；备份位于 `$DOTFILES_HOME/.dotfiles-backup/`
 
 `restore` 成功后自动处理依赖：

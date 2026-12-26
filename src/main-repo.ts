@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import type { DotfEnv } from "./env.js";
 
@@ -53,6 +54,14 @@ export function runMainGit(env: DotfEnv, args: string[]): number {
     return 1;
   }
 
+  if (command === "add" && targetsGitconfigExplicitly(env, args.slice(1))) {
+    writeGitconfigRejection();
+    return 1;
+  }
+
+  const gitconfigTrackedBefore =
+    command === "add" && isGitconfigTracked(env);
+
   const result = spawnSync(
     "git",
     [
@@ -79,5 +88,90 @@ export function runMainGit(env: DotfEnv, args: string[]): number {
   if (result.status === null) {
     return 1;
   }
+  if (result.status !== 0) {
+    return result.status;
+  }
+
+  if (
+    command === "add" &&
+    !gitconfigTrackedBefore &&
+    isGitconfigTracked(env)
+  ) {
+    spawnSync(
+      "git",
+      [
+        "--git-dir",
+        env.repoPath,
+        "--work-tree",
+        env.home,
+        "rm",
+        "--cached",
+        "-f",
+        "--",
+        ".gitconfig",
+      ],
+      { stdio: "ignore" },
+    );
+    writeGitconfigRejection();
+    return 1;
+  }
+
   return result.status;
+}
+
+function targetsGitconfigExplicitly(env: DotfEnv, args: string[]): boolean {
+  const gitconfig = join(env.home, ".gitconfig");
+  let afterSeparator = false;
+
+  for (const arg of args) {
+    if (!afterSeparator && arg === "--") {
+      afterSeparator = true;
+      continue;
+    }
+    if (!afterSeparator && arg.startsWith("-")) {
+      continue;
+    }
+    if (resolveArgument(env, arg) === gitconfig) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveArgument(env: DotfEnv, arg: string): string {
+  if (arg === "~") {
+    return env.home;
+  }
+  if (arg.startsWith("~/")) {
+    return resolve(env.home, arg.slice(2));
+  }
+  if (isAbsolute(arg)) {
+    return resolve(arg);
+  }
+  return resolve(process.cwd(), arg);
+}
+
+function isGitconfigTracked(env: DotfEnv): boolean {
+  const result = spawnSync(
+    "git",
+    [
+      "--git-dir",
+      env.repoPath,
+      "ls-files",
+      "--error-unmatch",
+      "--",
+      ".gitconfig",
+    ],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "ignore", "ignore"],
+    },
+  );
+  return result.status === 0;
+}
+
+function writeGitconfigRejection(): void {
+  process.stderr.write(
+    "dotf: refusing to track .gitconfig; use `dotf user <name> <email>` to configure git identity instead\n",
+  );
 }

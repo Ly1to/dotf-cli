@@ -42,8 +42,14 @@ import {
 } from "./repos.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
+import {
+  getGlobalGitUser,
+  setGlobalGitUser,
+  UserError,
+  type GitUser,
+} from "./user.js";
 
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -55,6 +61,7 @@ Usage:
                                  Allowed: add, checkout, commit, diff, fetch, log, mv,
                                  pull, push, reset, rm, show, status
   dotf init                      Initialize the local main bare repository
+  dotf user [<name> <email>]     Show or set global git user.name and user.email
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
@@ -73,6 +80,8 @@ Examples:
   dotf commit -m "update config"
   dotf log --oneline
   dotf init
+  dotf user
+  dotf user LycOorWSL elst.george7@gmail.com
   dotf repos
   dotf repos scan
   dotf repos scan --write
@@ -106,6 +115,10 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "init") {
     return handleInit(argv);
+  }
+
+  if (argv[0] === "user") {
+    return handleUser(argv);
   }
 
   if (argv[0] === "repos") {
@@ -349,6 +362,58 @@ function reportRepoError(error: unknown): number {
   throw error;
 }
 
+function handleUser(argv: string[]): number {
+  const args = argv.slice(1);
+  try {
+    if (args.length === 0) {
+      const user = getGlobalGitUser();
+      printGitUser(user, "global");
+      return 0;
+    }
+    if (args.length === 2) {
+      const user = setGlobalGitUser(args[0]!, args[1]!);
+      printGitUser(user, "global");
+      process.stdout.write("status      updated\n");
+      return 0;
+    }
+    process.stderr.write("dotf: user expects either no arguments or <name> <email>\n\n");
+    process.stderr.write("Usage: dotf user [<name> <email>]\n");
+    return 2;
+  } catch (error) {
+    if (error instanceof UserError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+}
+
+function printGitUser(user: GitUser, scope: string): void {
+  process.stdout.write(`user.name   ${user.name ?? "-"}\n`);
+  process.stdout.write(`user.email  ${user.email ?? "-"}\n`);
+  process.stdout.write(`scope       ${scope}\n`);
+}
+
+function printMissingGitUserHint(): void {
+  try {
+    const user = getGlobalGitUser();
+    if (!user.name || !user.email) {
+      process.stdout.write(
+        "user        not configured (run: dotf user <name> <email>)\n",
+      );
+    }
+  } catch {
+    // The restore itself succeeded; do not fail on an identity check error.
+  }
+}
+
 function handleStatus(argv: string[]): number {
   const args = argv.slice(1);
   const env = resolveDotfEnv();
@@ -461,6 +526,9 @@ async function handleRestore(argv: string[]): Promise<number> {
   try {
     const result = await restoreMainRepo(env, url, { prompt });
     printRestoreResult(result);
+    if (result.state !== "cancelled") {
+      printMissingGitUserHint();
+    }
     if (result.state === "imported" && !parsed.skipDeps) {
       return await installRestoredDeps(env, prompt);
     }

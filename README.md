@@ -22,6 +22,19 @@ Behavior:
 - Accepts an existing empty directory; refuses a non-empty directory or non-bare Git repository.
 - Does not create a commit.
 
+### `dotf user [<name> <email>]`
+
+Show or set global git identity: 
+
+```bash
+dotf user
+dotf user LycOorWSL elst.george7@gmail.com
+```
+
+- Writes `git config --global --replace-all user.name` and `user.email`
+- Does not store identity in the dotfiles repository
+- `dotf restore` prints a hint when global user name/email is missing
+
 ### Main repository git passthrough
 
 `dotf` wraps the main dotfiles repository as:
@@ -56,6 +69,8 @@ dotf rm .old-config
 ```
 
 Any other git subcommand is rejected with exit code 2 and an explanatory message.
+
+`.gitconfig` is protected: `dotf add .gitconfig` (including `-f` or broad pathspecs) is refused, and `info/exclude` includes `/.gitconfig`. Use `dotf user` instead.
 
 Custom commands take precedence: `init`, `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
 
@@ -168,6 +183,7 @@ Behavior:
 - If the target path already contains the same repository, reports `already-imported`.
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
+- After a successful import, prints a hint if global `user.name` / `user.email` is not configured.
 - After a successful import, automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/base.txt` when present.
 - Other `*.txt` files directly under `$DOTFILES_HOME/.config/dotfiles/` are optional package lists:
   - in an interactive TTY, each file is offered with `[y/N]` (default `N`);

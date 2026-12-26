@@ -13,12 +13,21 @@
   - `DOTFILES_REPO`：主 bare 仓库路径，默认 `$DOTFILES_HOME/.dotfiles`
 - [x] 参数错误、操作失败返回非零退出码
 
+### Git 身份
+
+- [x] `dotf user`：查看全局 `user.name` / `user.email`
+- [x] `dotf user <name> <email>`：写入全局 git config，不保存身份文件
+- [x] `dotf restore` 成功后检查全局身份，缺失时仅输出提示
+- [x] `init` / `restore` 的 `info/exclude` 包含 `/.gitconfig`
+- [x] `dotf add` 拒绝跟踪 `.gitconfig`，包括显式路径、`-f` 和宽泛 pathspec
+- [x] 尝试暂存 `.gitconfig` 时自动移出 index 并返回非零
+
 ### 主仓库初始化
 
 - [x] `dotf init`：初始化本地 bare repo
 - [x] 显式设置 `HEAD` 为 `refs/heads/main`
 - [x] 设置 `status.showUntrackedFiles=no`
-- [x] 创建 `info/exclude`，包含 `/.dotfiles/` 和 `/.dotfiles-backup/`
+- [x] 创建 `info/exclude`，包含 `/.dotfiles/`、`/.dotfiles-backup/`、`/.gitconfig`
 - [x] 支持已存在的空目录
 - [x] 重复执行返回 `already-initialized`，保留现有内容
 - [x] 拒绝非空非 Git 目录或非 bare 仓库
@@ -125,7 +134,7 @@
 ### 基础测试
 
 - [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、主仓库 git 透传测试
-- [x] 当前测试总数：65，全部通过
+- [x] 当前测试总数：70，全部通过
 
 ## 待实现
 

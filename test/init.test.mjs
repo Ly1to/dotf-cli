@@ -82,6 +82,7 @@ test("dotf init creates a bare main repository with config and excludes", () => 
     const exclude = readFileSync(join(ctx.repoPath, "info/exclude"), "utf8");
     assert.match(exclude, /\/\.dotfiles\//);
     assert.match(exclude, /\/\.dotfiles-backup\//);
+    assert.match(exclude, /^\/\.gitconfig$/m);
 
     const head = ctx.git(["--git-dir", ctx.repoPath, "rev-parse", "--verify", "HEAD"]);
     assert.notEqual(head.status, 0);

@@ -14,7 +14,7 @@ import { relativeInside, type DotfEnv } from "./env.js";
 export function ensureExcludeFile(env: DotfEnv, repoPath: string): void {
   const excludePath = join(repoPath, "info", "exclude");
   const existing = existsSync(excludePath) ? readFileSync(excludePath, "utf8") : "";
-  const wanted: string[] = [];
+  const wanted: string[] = ["/.gitconfig"];
 
   const repoRel = relativeInside(env.home, env.repoPath);
   if (repoRel !== null) {
