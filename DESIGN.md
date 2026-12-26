@@ -1,0 +1,175 @@
+# dotf 实现设计
+
+本文档记录 `dotf` CLI 的实现思路，对应 `~/README.md` 中的管理方案。当前仍处于设计阶段，尚未初始化仓库或修改本机 dotfiles。
+
+## 仓库划分
+
+整体包含三类仓库：
+
+1. **`dotf-cli`**：本目录对应的通用 CLI 工具仓库。
+   - 包名使用 `dotf-cli`，安装后提供 `dotf` 命令。
+   - 只包含通用实现、测试、补全脚本和文档，不包含个人 dotfiles 内容。
+   - 不硬编码个人用户名、GitHub 地址或具体配置文件列表。
+2. **`Ly1to-dotfiles`**：主 dotfiles 配置仓库。
+   - 本机上通过 bare repo + `work-tree=$HOME` 使用，bare 仓库默认位于 `~/.dotfiles`。
+   - 跟踪 `.zshrc`、`.gitconfig`、`.config/yazi`、`.local/bin` 等零散配置。
+   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）和 `packages.tsv`（依赖包清单）。
+   - 不包含 `dotf-cli` 源码。
+3. **独立配置仓库**：`nvim`、`mpv` 等整个目录都是自定义配置的项目，各自作为独立 Git 仓库，登记在主仓库的 `config.tsv` 中。
+
+`dotf-cli` 不仅管理主仓库，也管理清单中的其他独立配置仓库；`Ly1to-dotfiles` 只是当前实例默认使用的主仓库。依赖安装采用“CLI 提供安装能力，主仓库提供包清单”的方式。
+
+`dotf-cli` 对仓库的管理范围：
+
+- 主仓库：提供全部自定义子命令，并支持透传 git 命令。
+- 独立仓库：通过 `dotf repos` / `dotf repo ...` 查看和维护清单、查看状态、向指定仓库透传 git 命令，并通过 `dotf sync` 批量 clone / fast-forward。
+- `dotf doctor` 同时扫描主仓库和清单中已有独立仓库的敏感文件。
+
+## 现状确认
+
+- `~/Projects/dotf` 目前是空目录。
+- `~/.dotfiles`、`~/.config/dotfiles` 都还不存在。
+- `~/.config/nvim` 已经是独立的 Git 仓库，remote 为 `git@github.com:Ly1to/lazy.nvim-config.git`；当前 `lua/plugins/conform.lua` 有未提交修改，后续不会随意改动它。
+- `~/.config/mpv` 不存在，`~/.config/yazi` 目前也没有配置文件。
+- Node 26、pnpm 12、zsh 5.9、git 2.98 都可用。
+
+## `dotf-cli` 项目结构
+
+```text
+dotf/
+├── package.json          # name: dotf-cli, type: module, bin: dotf -> dist/cli.js
+├── tsconfig.json
+├── src/
+│   ├── cli.ts            # 参数分派、帮助、版本
+│   ├── env.ts            # DOTFILES_REPO / DOTFILES_HOME / config.tsv 路径
+│   ├── git.ts            # 统一封装 git --git-dir --work-tree
+│   ├── config.ts         # config.tsv 解析、校验、原子写回
+│   └── commands/
+│       ├── init.ts
+│       ├── adopt.ts
+│       ├── exclude.ts
+│       ├── repos.ts
+│       ├── sync.ts
+│       ├── deps.ts       # 按清单安装系统包
+│       ├── doctor.ts
+│       └── completion.ts
+├── completions/_dotf.zsh # 可选，和 completion 输出共用
+└── tests/
+```
+
+- 构建使用 `tsc`，产物为 `dist/cli.js`，并带有 shebang。
+- 运行时尽量不依赖第三方库，只使用 Node 内置模块；开发依赖为 `typescript`，测试可使用 Node 内置 test 或 vitest。
+- `package.json` 声明 `bin.dotf`，开发阶段执行 `pnpm build && pnpm link --global`。
+
+## 子命令行为约定
+
+### `status <url>`（当前已实现的最小功能）
+
+- 接受 GitHub SSH 形式的 dotfiles 仓库地址，例如 `git@github.com:Ly1to/Ly1to-dotfiles.git`，也支持 `ssh://git@github.com/...`。
+- 不 clone，通过 `git ls-remote --symref <url> HEAD` 查询远端。
+- 输出 `repository`、`status`、`branch`、`head`：
+  - `ok`：仓库可访问且有 HEAD 提交；
+  - `empty`：仓库可访问但还没有提交；
+  - `unreachable`：SSH 认证失败、仓库不存在或网络不可达，返回非零退出码。
+- 地址校验失败属于用法错误，返回退出码 2。
+
+### 环境与配置
+
+- `DOTFILES_REPO` 默认 `~/.dotfiles`，`DOTFILES_HOME` 默认 `~`。
+- 路径统一规范为绝对路径；配置清单固定为 `$DOTFILES_HOME/.config/dotfiles/config.tsv`。
+- TSV 解析忽略空行和 `#` 注释，严格校验每行 3 列；`path` 必须限制在 `DOTFILES_HOME` 内。
+- `repo add/rm` 写回时保留注释和原始顺序，采用临时文件 + rename 的原子写入。
+
+### `init`
+
+- 创建 bare repo，并显式把 `HEAD` 指向 `main`。
+- 设置本地配置 `status.showUntrackedFiles=no`。
+- 创建 `info/exclude` 模板，至少包含 `/.dotfiles/`，避免误把仓库自身加进去。
+- 重复执行应提示“已初始化”，不要直接破坏现有仓库。
+- 不自动 commit。
+
+### `adopt`
+
+- 只接受显式路径，默认按 `$HOME` 相对路径解释，也支持 `~/...` 和位于 `$HOME` 内的绝对路径。
+- 校验路径存在且不越出 `DOTFILES_HOME`。
+- 拒绝把内嵌 Git 仓库的路径加入主仓库，避免形成 gitlink；提示应登记为独立仓库。
+- 被 `info/exclude` 忽略的路径应报错并说明原因，不能静默加入。
+- 只执行 `git add`，不自动 commit。
+- 对 `.ssh`、history、token 等敏感路径给出明确警告或拒绝，最终由 `doctor` 做全面检查。
+
+### `exclude`
+
+- 写入 `$DOTFILES_REPO/info/exclude`，目录统一规范为末尾带 `/`。
+- 去重，保持原有内容。
+- 若该路径已经被跟踪，提示 exclude 不会自动取消跟踪。
+
+### `repos` 与 `repo`
+
+- `repos`：以可读表格列出 name、url、path，标记目录是否存在、是否为 Git 仓库；可附带当前分支和 dirty 状态。
+- `repo add <name> <url> <path>`：校验名称唯一、路径合法，追加到清单。
+- `repo rm <name>`：删除对应行，不存在时明确报错。
+- `repo <name> <git-args...>`：在该独立仓库目录执行 git 命令并透传退出码，例如 `dotf repo nvim status`、`dotf repo nvim add -p`、`dotf repo nvim push`。`add`、`rm` 等保留名称不允许作为仓库名。
+- 独立仓库的变更可以直接在对应目录里操作 git，也可以通过 `dotf repo <name> ...` 统一入口操作。
+
+### `sync`
+
+1. 主仓库存在性检查；若主仓库有提交但 index/worktree 缺失文件，只恢复缺失的已跟踪文件，不覆盖本地已有修改。
+2. 读取 `config.tsv`，逐个处理独立仓库：
+   - 目录不存在或不是 Git 仓库：创建父目录后执行 `git clone`；
+   - 已是 Git 仓库：执行 fetch，然后只做 fast-forward 更新；
+   - 有本地修改、分叉、无 upstream 或 detached HEAD：记录失败但不覆盖。
+3. 单个仓库失败不影响其他仓库，最后汇总并返回非零退出码。
+
+hybrid bare + work-tree 模式有一个细节：第一次 clone 后 `dotf checkout` 能恢复文件，但之后文件被删时，不带参数的 `git checkout` 基本只是空操作。因此 `sync` 不能简单复用 README 里启动恢复用的 `checkout`，需要单独实现“仅恢复缺失文件”。
+
+### `deps`
+
+从 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/packages.tsv` 读取依赖，按当前系统的包管理器安装缺失项。
+
+清单格式：
+
+```tsv
+# manager  package
+pacman     zsh
+pacman     git
+pacman     coreutils
+pacman     fzf
+pacman     yazi
+pacman     zoxide
+pacman     neovim
+pacman     vim
+pacman     fastfetch
+aur        zinit
+```
+
+- 第一版支持 Arch：`pacman` 对应官方源，`aur` 对应 AUR helper。
+- 包名需通过白名单校验，避免命令注入；调用外部命令时使用参数数组，不拼接 shell。
+- 用 `pacman -Qq` 判断已安装包，只安装缺失项。
+- 官方源包使用 `sudo pacman -S --needed <pkgs>`；root 下直接调用 `pacman`；`--yes` 时追加 `--noconfirm`。
+- AUR 包优先检测 `paru`、`yay`，以普通用户身份运行 helper，不套 `sudo`；没有 helper 时明确报错。
+- 支持 `--dry-run`，只输出缺失项和将执行的命令。
+- 单个步骤失败时清晰汇总并返回非零；不与 `sync` 隐式耦合，`sync` 可通过 `--deps` 显式触发。
+- 清单文件属于 `Ly1to-dotfiles`，不应写进 `dotf-cli` 仓库。
+- 后续可按同样格式添加 `dnf` 等 manager 字段；`doctor` 可顺带检查缺失依赖但不自动安装。
+
+### `doctor`
+
+- 扫描主仓库以及清单中已有的独立仓库的 `git ls-files`。
+- 检查 `.ssh/`、各类 history、`.cache/`、`.local/share/`、chromium 配置、`.env`、`*.pem`、`id_rsa`、`id_ed25519`、token/key/credentials 等敏感项。
+- 同时检查主仓库是否存在、清单能否解析、`showUntrackedFiles` 等基本状态。
+- 可根据 `packages.tsv` 报告缺失的系统依赖，但默认不安装。
+- 发现问题逐条输出并返回非零；无问题时给出简短通过信息。
+
+### 其他
+
+- 不带参数等价于 `status`。
+- 第一参数命中自定义子命令则由 CLI 处理；否则原样透传给 git，并传递退出码和信号。
+- 提供 `help`、`help <cmd>`；`--help`、`--version` 由 CLI 自己处理。
+- `completion zsh` 输出静态补全脚本，支持子命令补全、按 `$HOME` 完成路径，并可附带一个 `_dotf` 文件用于安装。
+- 不要在 `~/.zshrc` 里再定义 `dotf()` 函数，否则会遮蔽 pnpm 安装的 CLI。补全接入时，需要把 `fpath` 的设置放在 `compinit` 之前。
+
+## 待确认
+
+1. `dotf` 是否是最合适的子命令名（如 `dotf deps`）？
+2. 这次范围是只实现并测试 `dotf-cli`，还是实现完成后顺便初始化本机 `Ly1to-dotfiles`、登记 nvim 等配置？倾向于先只实现 CLI，不碰实际 dotfiles 和 nvim 仓库。
+3. 测试方案偏好 vitest，还是 Node 内置 `node:test`？后者依赖更少。

@@ -1,0 +1,23 @@
+{
+  "name": "dotf-cli",
+  "version": "0.1.0",
+  "description": "Manage dotfiles and standalone configuration repositories",
+  "type": "module",
+  "bin": {
+    "dotf": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/postbuild.mjs",
+    "test": "pnpm build && node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}
