@@ -1,4 +1,9 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import {
@@ -18,12 +23,24 @@ export interface DepsDeps {
   isRoot?: () => boolean;
 }
 
+export type DepsStatus = "up-to-date" | "dry-run" | "installed" | "failed";
+
 export interface DepsResult {
   file: string;
   packages: string[];
   installedCount: number;
   missing: string[];
-  status: "up-to-date" | "dry-run" | "installed" | "failed";
+  status: DepsStatus;
+  command: string[] | null;
+  exitCode: number;
+}
+
+export interface MultiDepsResult {
+  files: string[];
+  packages: string[];
+  installedCount: number;
+  missing: string[];
+  status: DepsStatus;
   command: string[] | null;
   exitCode: number;
 }
@@ -40,8 +57,31 @@ export class DepsError extends Error {
 
 const PACKAGE_NAME = /^[A-Za-z0-9@._+-]+$/;
 
-export function packagesFileForHome(home: string): string {
-  return resolve(home, ".config", "dotfiles", "packages.txt");
+export const BASE_PACKAGES_FILENAME = "base.txt";
+
+export function dotfilesConfigDir(home: string): string {
+  return resolve(home, ".config", "dotfiles");
+}
+
+export function basePackagesFileForHome(home: string): string {
+  return resolve(dotfilesConfigDir(home), BASE_PACKAGES_FILENAME);
+}
+
+export function optionalPackagesFilesForHome(home: string): string[] {
+  const dir = dotfilesConfigDir(home);
+  if (!existsSync(dir)) {
+    return [];
+  }
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".txt") &&
+        entry.name !== BASE_PACKAGES_FILENAME &&
+        !entry.name.startsWith("."),
+    )
+    .map((entry) => resolve(dir, entry.name))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export function resolvePackageFile(input: string, systemHome = homedir()): string {
@@ -95,18 +135,51 @@ export function installDeps(
   options: DepsOptions = {},
   deps: DepsDeps = {},
 ): DepsResult {
-  const file = resolvePackageFile(rawFile);
+  const result = installDepsFiles([rawFile], options, deps);
+  return {
+    file: result.files[0] ?? resolvePackageFile(rawFile),
+    packages: result.packages,
+    installedCount: result.installedCount,
+    missing: result.missing,
+    status: result.status,
+    command: result.command,
+    exitCode: result.exitCode,
+  };
+}
 
-  if (!existsSync(file)) {
-    throw new DepsError(`package file not found: ${file}`);
-  }
-  if (!statSync(file).isFile()) {
-    throw new DepsError(`package file is not a regular file: ${file}`);
+export function installDepsFiles(
+  rawFiles: string[],
+  options: DepsOptions = {},
+  deps: DepsDeps = {},
+): MultiDepsResult {
+  if (rawFiles.length === 0) {
+    throw new DepsError("no package files provided");
   }
 
-  const packages = parsePackageFile(readFileSync(file, "utf8"));
+  const files: string[] = [];
+  const packages: string[] = [];
+  const seenPackages = new Set<string>();
+
+  for (const rawFile of rawFiles) {
+    const file = resolvePackageFile(rawFile);
+    if (!existsSync(file)) {
+      throw new DepsError(`package file not found: ${file}`);
+    }
+    if (!statSync(file).isFile()) {
+      throw new DepsError(`package file is not a regular file: ${file}`);
+    }
+    files.push(file);
+    for (const name of parsePackageFile(readFileSync(file, "utf8"))) {
+      if (!seenPackages.has(name)) {
+        seenPackages.add(name);
+        packages.push(name);
+      }
+    }
+  }
+
   if (packages.length === 0) {
-    throw new DepsError(`no packages found in ${file}`);
+    const target = files.length === 1 ? files[0]! : files.join(", ");
+    throw new DepsError(`no packages found in ${target}`);
   }
 
   const capture = deps.capture ?? runCaptureCommand;
@@ -142,7 +215,7 @@ export function installDeps(
 
   if (missing.length === 0) {
     return {
-      file,
+      files,
       packages,
       installedCount,
       missing,
@@ -159,7 +232,7 @@ export function installDeps(
 
   if (options.dryRun) {
     return {
-      file,
+      files,
       packages,
       installedCount,
       missing,
@@ -184,7 +257,7 @@ export function installDeps(
   }
   if (installResult.status !== 0) {
     return {
-      file,
+      files,
       packages,
       installedCount,
       missing,
@@ -195,7 +268,7 @@ export function installDeps(
   }
 
   return {
-    file,
+    files,
     packages,
     installedCount,
     missing,

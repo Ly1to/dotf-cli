@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ConfigError, configPath } from "./config.js";
 import {
+  basePackagesFileForHome,
   DepsError,
   installDeps,
-  packagesFileForHome,
+  installDepsFiles,
+  parsePackageFile,
   type DepsResult,
+  type MultiDepsResult,
 } from "./deps.js";
 import { resolveDotfEnv } from "./env.js";
 import {
@@ -25,6 +28,10 @@ import {
 import { runMainGit } from "./main-repo.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import {
+  discoverOptionalPackageFiles,
+  selectOptionalPackageFiles,
+} from "./restore-deps.js";
+import {
   addRepoEntry,
   listRepos,
   removeRepos,
@@ -36,7 +43,7 @@ import {
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -74,7 +81,7 @@ Examples:
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
-  dotf deps ~/.config/dotfiles/packages.txt
+  dotf deps ~/.config/dotfiles/base.txt
 
 Environment:
   DOTFILES_HOME   Working home / work-tree (default: $HOME)
@@ -455,7 +462,7 @@ async function handleRestore(argv: string[]): Promise<number> {
     const result = await restoreMainRepo(env, url, { prompt });
     printRestoreResult(result);
     if (result.state === "imported" && !parsed.skipDeps) {
-      return installRestoredDeps(env);
+      return await installRestoredDeps(env, prompt);
     }
     return 0;
   } catch (error) {
@@ -501,31 +508,75 @@ function parseRestoreArgs(args: string[]): ParsedRestoreArgs | string {
   return { url, skipDeps };
 }
 
-function installRestoredDeps(env: ReturnType<typeof resolveDotfEnv>): number {
-  const file = packagesFileForHome(env.home);
-  if (!existsSync(file)) {
-    process.stdout.write("deps        skipped (packages.txt not found)\n");
-    return 0;
+async function installRestoredDeps(
+  env: ReturnType<typeof resolveDotfEnv>,
+  prompt: Prompt,
+): Promise<number> {
+  const baseFile = basePackagesFileForHome(env.home);
+  let exitCode = 0;
+
+  if (!existsSync(baseFile)) {
+    process.stdout.write("deps        skipped (base.txt not found)\n");
+  } else {
+    let packages: string[];
+    try {
+      packages = parsePackageFile(readFileSync(baseFile, "utf8"));
+    } catch (error) {
+      return reportDepsFailure(error);
+    }
+
+    if (packages.length === 0) {
+      process.stdout.write("deps        skipped (base.txt has no packages)\n");
+    } else {
+      try {
+        const result = installDeps(baseFile, {});
+        printDepsResult(result);
+        exitCode = result.exitCode;
+        if (exitCode !== 0) {
+          return exitCode;
+        }
+      } catch (error) {
+        return reportDepsFailure(error);
+      }
+    }
+  }
+
+  const optional = discoverOptionalPackageFiles(env.home);
+  if (optional.length === 0) {
+    return exitCode;
+  }
+
+  const selected = await selectOptionalPackageFiles(optional, {
+    prompt,
+    interactive: Boolean(process.stdin.isTTY),
+    out: (text) => process.stdout.write(text),
+  });
+  if (selected.length === 0) {
+    return exitCode;
   }
 
   try {
-    const result = installDeps(file, {});
-    printDepsResult(result);
+    const result = installDepsFiles(selected, {});
+    printMultiDepsResult(result);
     return result.exitCode;
   } catch (error) {
-    if (error instanceof DepsError) {
-      process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
-      if (error.detail) {
-        process.stderr.write(`${error.detail}\n`);
-      }
-      return 1;
-    }
-    if (error instanceof Error) {
-      process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
-      return 1;
-    }
-    throw error;
+    return reportDepsFailure(error);
   }
+}
+
+function reportDepsFailure(error: unknown): number {
+  if (error instanceof DepsError) {
+    process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
+    if (error.detail) {
+      process.stderr.write(`${error.detail}\n`);
+    }
+    return 1;
+  }
+  if (error instanceof Error) {
+    process.stderr.write(`dotf: dependency installation failed: ${error.message}\n`);
+    return 1;
+  }
+  throw error;
 }
 
 interface ParsedImportArgs {
@@ -651,6 +702,18 @@ function parseDepsArgs(args: string[]): ParsedDepsArgs | string {
     return "deps requires a package list file";
   }
   return { file, dryRun };
+}
+
+function printMultiDepsResult(result: MultiDepsResult): void {
+  process.stdout.write(`files       ${result.files.join(", ")}\n`);
+  process.stdout.write(`total       ${result.packages.length}\n`);
+  if (result.missing.length > 0) {
+    process.stdout.write(`missing     ${result.missing.join(", ")}\n`);
+  }
+  process.stdout.write(`status      ${result.status}\n`);
+  if (result.status === "failed") {
+    process.stdout.write(`exit        ${result.exitCode}\n`);
+  }
 }
 
 function printDepsResult(result: DepsResult): void {

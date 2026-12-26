@@ -86,8 +86,12 @@
 - [x] 成功 checkout 后再移动 bare 仓库到目标位置
 - [x] checkout / 移动失败时回滚备份并清理新写入的跟踪文件
 - [x] 支持空远端仓库（0 个文件）
-- [x] 导入成功后自动安装依赖（存在 `packages.txt` 时）
-- [x] `--no-deps` 跳过自动依赖安装
+- [x] 导入成功后自动安装 `$DOTFILES_HOME/.config/dotfiles/base.txt`（缺失或为空则跳过）
+- [x] 扫描同目录其他 `*.txt` 可选包清单（直接子文件、排除 `base.txt`）
+- [x] 交互式 TTY 下逐个询问 `[y/N]`，默认拒绝；非交互默认跳过
+- [x] 多个被选中的可选文件合并去重后一次安装
+- [x] 空或格式错误的可选文件跳过并提示
+- [x] `--no-deps` 跳过自动依赖安装（含 base 和可选文件）
 
 ### 系统依赖安装
 
@@ -102,7 +106,9 @@
 - [x] `--dry-run` 只输出缺失项和将执行的命令
 - [x] 不支持 pacman 的环境明确报错
 - [x] 主仓库自动依赖读取路径：
-  `$DOTFILES_HOME/.config/dotfiles/packages.txt`
+  `$DOTFILES_HOME/.config/dotfiles/base.txt`
+- [x] 可选包清单目录：
+  `$DOTFILES_HOME/.config/dotfiles/*.txt`
 
 ### 独立仓库清单管理
 
@@ -119,7 +125,7 @@
 ### 基础测试
 
 - [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、主仓库 git 透传测试
-- [x] 当前测试总数：62，全部通过
+- [x] 当前测试总数：65，全部通过
 
 ## 待实现
 
@@ -150,7 +156,7 @@
   - 扫描主仓库和独立仓库已跟踪文件
   - 检测 `.ssh`、history、token、key、password、`.env`、chromium 等敏感项
   - 检查主仓库存在性、`config.tsv` 可解析性、`showUntrackedFiles` 等状态
-  - 可根据 `packages.txt` 报告缺失依赖但不自动安装
+  - 可根据 `base.txt` 报告缺失依赖但不自动安装
 - [ ] `dotf sync --deps`（如需要）显式触发依赖安装
 
 ### 补全与分发

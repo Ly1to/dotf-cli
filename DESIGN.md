@@ -13,7 +13,7 @@
 2. **`Ly1to-dotfiles`**：主 dotfiles 配置仓库。
    - 本机上通过 bare repo + `work-tree=$HOME` 使用，bare 仓库默认位于 `~/.dotfiles`。
    - 跟踪 `.zshrc`、`.gitconfig`、`.config/yazi`、`.local/bin` 等零散配置。
-   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）和 `packages.txt`（依赖包清单）。
+   - 还跟踪 `~/.config/dotfiles/` 下的声明文件，例如 `config.tsv`（独立仓库清单）、`base.txt`（恢复主仓库时自动安装的基础包）和其他 `*.txt`（可选包清单）。
    - 不包含 `dotf-cli` 源码。
 3. **独立配置仓库**：`nvim`、`mpv` 等整个目录都是自定义配置的项目，各自作为独立 Git 仓库，登记在主仓库的 `config.tsv` 中。
 
@@ -118,8 +118,13 @@ dotf/
   - 拒绝时不修改任何文件；
   - 确认后备份冲突文件，再 checkout 到 `$DOTFILES_HOME`。
 - 空仓库也可正常导入，不执行 checkout，报告 0 个文件。
-- 导入成功后，如果 `$DOTFILES_HOME/.config/dotfiles/packages.txt` 存在，自动执行与 `dotf deps` 相同的安装流程；文件不存在则跳过。
-- 提供 `--no-deps` 显式跳过自动依赖安装；`already-imported` 和非 `imported` 状态不会触发依赖安装。
+- 导入成功后，如果 `$DOTFILES_HOME/.config/dotfiles/base.txt` 存在，自动执行与 `dotf deps` 相同的安装流程；文件不存在或为空则跳过。
+- 同时扫描同目录下其他 `*.txt`（直接子文件、非递归、排除 `base.txt`）作为可选包清单：
+  - 交互式 TTY 下逐个展示并询问 `[y/N]`，默认拒绝；
+  - 非交互环境默认跳过所有可选文件；
+  - 多个被选中的文件合并去重后一次执行 pacman；
+  - 格式错误或空的可选文件跳过并提示。
+- 提供 `--no-deps` 显式跳过自动依赖安装（包括 `base.txt` 和可选文件）；`already-imported` 和非 `imported` 状态不会触发依赖安装。
 - checkout 或移动失败时尽量删除新写入的跟踪文件并回滚备份。
 
 ### 环境与配置
@@ -213,14 +218,14 @@ fastfetch
 - 不增加额外的确认提示，由 pacman 自身负责交互确认。
 - `--dry-run` 只输出缺失项和将执行的命令，不修改系统。
 - 如果 `pacman` 不存在则明确报错；暂不支持 AUR 包（例如 `zinit`）和其他发行版包管理器。
-- 清单文件由用户显式传入；典型位置是 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/packages.txt`。
+- 清单文件由用户显式传入；典型位置是 `Ly1to-dotfiles` 跟踪的 `$DOTFILES_HOME/.config/dotfiles/base.txt` 及其他可选 `*.txt`。
 
 ### `doctor`
 
 - 扫描主仓库以及清单中已有的独立仓库的 `git ls-files`。
 - 检查 `.ssh/`、各类 history、`.cache/`、`.local/share/`、chromium 配置、`.env`、`*.pem`、`id_rsa`、`id_ed25519`、token/key/credentials 等敏感项。
 - 同时检查主仓库是否存在、清单能否解析、`showUntrackedFiles` 等基本状态。
-- 可根据 `packages.txt` 报告缺失的系统依赖，但默认不安装。
+- 可根据 `base.txt` 报告缺失的系统依赖，但默认不安装。
 - 发现问题逐条输出并返回非零；无问题时给出简短通过信息。
 
 ### 其他

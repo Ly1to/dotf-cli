@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import {
   DepsError,
   installDeps,
+  installDepsFiles,
   parsePackageFile,
   resolvePackageFile,
 } from "../dist/deps.js";
@@ -92,6 +93,29 @@ test("resolvePackageFile expands tilde and resolves relative paths", () => {
 function resolveCwd(name) {
   return join(process.cwd(), name);
 }
+
+test("installDepsFiles merges packages across files and deduplicates", () => {
+  const dir = tempDir();
+  try {
+    const one = dir.pkgFile("one.txt", "zsh\nfzf\n");
+    const two = dir.pkgFile("two.txt", "fzf\nyazi\n");
+    const capture = fakeCapture(["zsh"]);
+    const interactive = fakeInteractive(0);
+    const result = installDepsFiles(
+      [one, two],
+      { dryRun: true },
+      { capture, interactive, isRoot: () => false },
+    );
+
+    assert.deepEqual(result.packages, ["zsh", "fzf", "yazi"]);
+    assert.deepEqual(result.missing, ["fzf", "yazi"]);
+    assert.equal(result.status, "dry-run");
+    assert.equal(result.files.length, 2);
+    assert.equal(interactive.calls.length, 0);
+  } finally {
+    dir.cleanup();
+  }
+});
 
 test("installDeps reports up-to-date when all packages installed", () => {
   const dir = tempDir();

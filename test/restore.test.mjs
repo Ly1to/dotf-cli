@@ -17,6 +17,10 @@ import { fileURLToPath } from "node:url";
 
 import { resolveDotfEnv } from "../dist/env.js";
 import { restoreMainRepo, RestoreError } from "../dist/restore-main.js";
+import {
+  discoverOptionalPackageFiles,
+  selectOptionalPackageFiles,
+} from "../dist/restore-deps.js";
 
 const CLI = fileURLToPath(new globalThis.URL("../dist/cli.js", import.meta.url));
 const MAIN_URL = "git@github.com:Ly1to/Ly1to-dotfiles.git";
@@ -289,7 +293,7 @@ test("CLI restore imports main repository", () => {
     assert.match(result.stdout, /status      imported/);
     assert.match(result.stdout, /branch      main/);
     assert.match(result.stdout, /files       1/);
-    assert.match(result.stdout, /deps        skipped \(packages\.txt not found\)/);
+    assert.match(result.stdout, /deps        skipped \(base\.txt not found\)/);
     assert.equal(readFileSync(join(home, ".zshrc"), "utf8"), "cli zsh\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -314,12 +318,12 @@ exit 1
   return bin;
 }
 
-test("CLI restore runs deps when packages.txt exists", () => {
+test("CLI restore runs deps when base.txt exists", () => {
   const { root, home } = tempHome();
   try {
     const source = makeSourceRepo(root, {
       ".zshrc": "cli zsh\n",
-      ".config/dotfiles/packages.txt": "zsh\n",
+      ".config/dotfiles/base.txt": "zsh\n",
     });
     const configPath = join(root, "gitconfig");
     writeFileSync(
@@ -346,7 +350,7 @@ test("CLI restore runs deps when packages.txt exists", () => {
     assert.match(result.stdout, /total       1/);
     assert.match(result.stdout, /status      up-to-date/);
     assert.equal(
-      readFileSync(join(home, ".config/dotfiles/packages.txt"), "utf8"),
+      readFileSync(join(home, ".config/dotfiles/base.txt"), "utf8"),
       "zsh\n",
     );
   } finally {
@@ -359,7 +363,8 @@ test("CLI restore --no-deps skips dependency installation", () => {
   try {
     const source = makeSourceRepo(root, {
       ".zshrc": "cli zsh\n",
-      ".config/dotfiles/packages.txt": "zsh\n",
+      ".config/dotfiles/base.txt": "zsh\n",
+      ".config/dotfiles/dev.txt": "fzf\n",
     });
     const configPath = join(root, "gitconfig");
     writeFileSync(
@@ -387,6 +392,93 @@ test("CLI restore --no-deps skips dependency installation", () => {
     assert.match(result.stdout, /status      imported/);
     assert.doesNotMatch(result.stdout, /up-to-date/);
     assert.doesNotMatch(result.stdout, /deps        skipped/);
+    assert.doesNotMatch(result.stdout, /optional/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI restore installs base.txt and skips optional txt files when non-interactive", () => {
+  const { root, home } = tempHome();
+  try {
+    const source = makeSourceRepo(root, {
+      ".zshrc": "cli zsh\n",
+      ".config/dotfiles/base.txt": "zsh\n",
+      ".config/dotfiles/dev.txt": "fzf\n",
+    });
+    const configPath = join(root, "gitconfig");
+    writeFileSync(
+      configPath,
+      `[url "${source}"]\n\tinsteadOf = ${MAIN_URL}\n`,
+      "utf8",
+    );
+    const bin = makeFakePacman(root);
+
+    const result = spawnSync(process.execPath, [CLI, "restore", MAIN_URL], {
+      encoding: "utf8",
+      input: "",
+      env: {
+        ...process.env,
+        HOME: home,
+        DOTFILES_HOME: home,
+        GIT_CONFIG_GLOBAL: configPath,
+        PATH: `${bin}:${process.env.PATH}`,
+      },
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /base\.txt/);
+    assert.match(result.stdout, /status      up-to-date/);
+    assert.match(result.stdout, /optional    1 package file\(s\) found/);
+    assert.match(result.stdout, /dev\.txt/);
+    assert.match(result.stdout, /optional    skipped \(non-interactive\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("optional package file discovery and selection", async () => {
+  const { root, home } = tempHome();
+  try {
+    const dir = join(home, ".config/dotfiles");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "base.txt"), "zsh\n");
+    writeFileSync(join(dir, "dev.txt"), "fzf\nripgrep\n");
+    writeFileSync(join(dir, "gui.txt"), "kitty\n");
+    writeFileSync(join(dir, "empty.txt"), "# nothing\n");
+    writeFileSync(join(dir, "bad.txt"), "--needed\n");
+    writeFileSync(join(dir, "ignored.tsv"), "x\n");
+    mkdirSync(join(dir, "sub"), { recursive: true });
+    writeFileSync(join(dir, "sub/nested.txt"), "nested\n");
+
+    const infos = discoverOptionalPackageFiles(home);
+    assert.deepEqual(
+      infos.map((info) => info.name),
+      ["bad.txt", "dev.txt", "empty.txt", "gui.txt"],
+    );
+    assert.match(infos[0].error ?? "", /invalid package name/);
+    assert.deepEqual(infos[1].packages, ["fzf", "ripgrep"]);
+    assert.deepEqual(infos[2].packages, []);
+
+    const questions = [];
+    const outputs = [];
+    const selected = await selectOptionalPackageFiles(infos, {
+      prompt: {
+        async question(text) {
+          questions.push(text);
+          return questions.length === 1 ? "y" : null;
+        },
+      },
+      interactive: true,
+      out: (text) => outputs.push(text),
+    });
+    assert.equal(selected.length, 1);
+    assert.match(selected[0], /dev\.txt$/);
+    assert.equal(questions.length, 2);
+    assert.match(questions[0], /dev\.txt/);
+    assert.match(questions[1], /gui\.txt/);
+    assert.match(outputs.join(""), /bad\.txt  skipped/);
+    assert.match(outputs.join(""), /empty\.txt  skipped/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

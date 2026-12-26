@@ -168,15 +168,20 @@ Behavior:
 - If the target path already contains the same repository, reports `already-imported`.
 - If the target path exists and is not the same repository, refuses to overwrite.
 - Empty remote repositories are supported (no checkout, zero tracked files).
-- After a successful import, if `$DOTFILES_HOME/.config/dotfiles/packages.txt` exists, automatically runs the `dotf deps` installation flow; missing file is skipped. Use `--no-deps` to skip it explicitly.
+- After a successful import, automatically installs packages from `$DOTFILES_HOME/.config/dotfiles/base.txt` when present.
+- Other `*.txt` files directly under `$DOTFILES_HOME/.config/dotfiles/` are optional package lists:
+  - in an interactive TTY, each file is offered with `[y/N]` (default `N`);
+  - in non-interactive use, optional files are skipped;
+  - selected optional files are merged, deduplicated, and installed in one pacman call.
+- Use `--no-deps` to skip both base and optional package installation.
 
 ### `dotf deps <file> [--dry-run]`
 
 Install missing system packages from a plain-text package list using pacman.
 
 ```bash
-dotf deps ~/.config/dotfiles/packages.txt
-dotf deps packages.txt --dry-run
+dotf deps ~/.config/dotfiles/base.txt
+dotf deps ~/.config/dotfiles/dev.txt --dry-run
 ```
 
 Package file format: one package per line, `#` comments and blank lines are ignored.
