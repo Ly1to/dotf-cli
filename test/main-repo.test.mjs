@@ -115,6 +115,34 @@ test("dotf propagates git exit code for failed command", () => {
   }
 });
 
+test("dotf rejects git commands outside the allowlist", () => {
+  const ctx = setup();
+  try {
+    writeFileSync(join(ctx.home, "keep.txt"), "keep\n");
+    const result = ctx.runCli(["clean", "-fd"], { cwd: ctx.home });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /unsupported git command: clean/);
+    assert.match(result.stderr, /Allowed git commands:/);
+    // The blocked command must not modify the work-tree.
+    assert.equal(
+      spawnSync("cat", [join(ctx.home, "keep.txt")], { encoding: "utf8" }).stdout,
+      "keep\n",
+    );
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf allows read-only git commands in the allowlist", () => {
+  const ctx = setup();
+  try {
+    const result = ctx.runCli(["diff", "--stat"], { cwd: ctx.home });
+    assert.equal(result.status, 0, result.stderr);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 test("dotf reports missing main repository before running git", () => {
   const root = mkdtempSync(join(tmpdir(), "dotf-main-test-"));
   const home = join(root, "home");

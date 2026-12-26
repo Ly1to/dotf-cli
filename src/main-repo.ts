@@ -4,10 +4,47 @@ import process from "node:process";
 import type { DotfEnv } from "./env.js";
 
 /**
- * Run a git command against the main dotfiles repository using
+ * Git commands that are safe and useful for daily main-repository management.
+ * Keep this list intentionally small; custom CLI commands cover the rest.
+ */
+export const ALLOWED_GIT_COMMANDS = [
+  "add",
+  "checkout",
+  "commit",
+  "diff",
+  "fetch",
+  "log",
+  "mv",
+  "pull",
+  "push",
+  "reset",
+  "rm",
+  "show",
+  "status",
+] as const;
+
+const ALLOWED_GIT_COMMAND_SET = new Set<string>(ALLOWED_GIT_COMMANDS);
+
+export function isAllowedGitCommand(command: string): boolean {
+  return ALLOWED_GIT_COMMAND_SET.has(command);
+}
+
+/**
+ * Run a whitelisted git command against the main dotfiles repository using
  * --git-dir=$DOTFILES_REPO --work-tree=$DOTFILES_HOME.
  */
 export function runMainGit(env: DotfEnv, args: string[]): number {
+  const command = args[0];
+  if (!command || !isAllowedGitCommand(command)) {
+    process.stderr.write(
+      `dotf: unsupported git command: ${command ?? "(none)"}\n`,
+    );
+    process.stderr.write(
+      `Allowed git commands: ${ALLOWED_GIT_COMMANDS.join(", ")}\n`,
+    );
+    return 2;
+  }
+
   if (!existsSync(env.repoPath)) {
     process.stderr.write(`dotf: dotfiles repository not found at ${env.repoPath}\n`);
     process.stderr.write(

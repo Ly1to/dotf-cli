@@ -28,12 +28,19 @@
 
 - [x] `dotf`（无参数）执行主仓库的 `git status`
 - [x] `dotf status` 执行主仓库本地 `git status`
-- [x] 其余非自定义命令透传给主仓库 git：
+- [x] 只将白名单内的 git 子命令透传给主仓库：
+
+  ```text
+  add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
+  ```
+
+  透传时执行：
 
   ```bash
   git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" "$@"
   ```
 
+- [x] 白名单之外的 git 子命令拒绝执行，返回退出码 2
 - [x] 相对路径按当前工作目录解析，例如在 `~/.config/yazi` 执行 `dotf add yazi.toml`
 - [x] 透传 git 退出码
 - [x] 主仓库不存在时提示先执行 `dotf restore <github-ssh-url>`
@@ -100,7 +107,7 @@
 ### 基础测试
 
 - [x] `status`、`import`、`restore`、`deps`、主仓库 git 透传测试
-- [x] 当前测试总数：52，全部通过
+- [x] 当前测试总数：54，全部通过
 
 ## 待实现
 

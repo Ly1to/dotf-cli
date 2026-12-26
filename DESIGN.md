@@ -66,11 +66,20 @@ dotf/
 ### 主仓库 git 透传（当前已实现）
 
 - 不带参数时等价于 `dotf status`，即对主仓库执行本地 `git status`。
-- 第一参数命中自定义子命令（`status` URL、`import`、`restore`、`deps`、`help`、`--help`、`--version`）则由 CLI 处理；其余参数原样传给 git：
+- 第一参数命中自定义子命令（`init`、`status` URL、`import`、`restore`、`deps`、`help`、`--help`、`--version`）则由 CLI 处理。
+- 其余只允许白名单内的 git 子命令透传：
+
+  ```text
+  add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
+  ```
+
+  透传时执行：
 
   ```bash
   git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" "$@"
   ```
+
+  不在白名单内的命令直接报错并返回退出码 2，不调用 git。
 
 - git 子进程沿用调用时的当前工作目录，相对路径按当前目录解析；例如在 `~/.config/yazi` 中执行 `dotf add yazi.toml` 会添加 `.config/yazi/yazi.toml`。
 - 透传 git 的退出码和信号；主仓库不存在时给出明确提示并建议先 `dotf restore <url>`。

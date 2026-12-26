@@ -27,7 +27,7 @@ import { parseGithubSshUrl } from "./repo-url.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 
 const HELP = `dotf - dotfiles repository manager
 
@@ -35,7 +35,9 @@ Usage:
   dotf [--help|-h]               Show this help
   dotf --version|-v              Show version
   dotf                           Run git status on the main dotfiles repository
-  dotf <git-args...>             Pass git arguments to the main dotfiles repository
+  dotf <git-cmd> [args...]       Run an allowed git command on the main repository
+                                 Allowed: add, checkout, commit, diff, fetch, log, mv,
+                                 pull, push, reset, rm, show, status
   dotf init                      Initialize the local main bare repository
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]

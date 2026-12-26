@@ -38,7 +38,13 @@ dotf add yazi.toml   # adds ~/.config/yazi/yazi.toml
 
 - `dotf` (no arguments) runs `git status`
 - `dotf status` runs local `git status` on the main repository
-- Any non-custom command is passed to git, for example:
+- Only an explicit allowlist of git subcommands is accepted:
+
+```text
+add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
+```
+
+Examples:
 
 ```bash
 dotf add -p
@@ -48,6 +54,8 @@ dotf log --oneline
 dotf diff
 dotf rm .old-config
 ```
+
+Any other git subcommand is rejected with exit code 2 and an explanatory message.
 
 Custom commands take precedence: `init`, `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
 
