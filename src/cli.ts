@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ConfigError } from "./config.js";
@@ -16,38 +17,49 @@ import {
   type ImportResult,
 } from "./import-repo.js";
 import { Prompt } from "./prompt.js";
+import { runMainGit } from "./main-repo.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 const HELP = `dotf - dotfiles repository manager
 
 Usage:
+  dotf [--help|-h]               Show this help
+  dotf --version|-v              Show version
+  dotf                           Run git status on the main dotfiles repository
+  dotf <git-args...>             Pass git arguments to the main dotfiles repository
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
   dotf restore <github-ssh-url> [--no-deps]
                                  Import the main dotfiles repository and install dependencies
   dotf deps <file> [--dry-run]    Install missing packages from a plain-text list via pacman
-  dotf help                      Show this help
-  dotf --version                 Show version
 
 Examples:
+  dotf status
+  dotf add -p
+  dotf commit -m "update config"
+  dotf log --oneline
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf deps ~/.config/dotfiles/packages.txt
 
 Environment:
-  DOTFILES_HOME   Working home for target paths (default: $HOME)
+  DOTFILES_HOME   Working home / work-tree (default: $HOME)
   DOTFILES_REPO   Main bare repository path (default: $DOTFILES_HOME/.dotfiles)
   GIT_TERMINAL_PROMPT is disabled for remote queries to avoid hanging on prompts.
 `;
 
 export async function main(argv: string[]): Promise<number> {
-  if (argv.length === 0 || argv[0] === "help" || argv[0] === "--help" || argv[0] === "-h") {
+  if (argv.length === 0) {
+    return runMainGit(resolveDotfEnv(), ["status"]);
+  }
+
+  if (argv[0] === "help" || argv[0] === "--help" || argv[0] === "-h") {
     process.stdout.write(HELP);
     return 0;
   }
@@ -73,41 +85,46 @@ export async function main(argv: string[]): Promise<number> {
     return handleDeps(argv);
   }
 
-  process.stderr.write(`dotf: unknown command: ${argv[0]}\n\n`);
-  process.stderr.write(HELP);
-  return 2;
+  return runMainGit(resolveDotfEnv(), argv);
 }
 
 function handleStatus(argv: string[]): number {
-  if (argv.length !== 2) {
-    process.stderr.write("dotf: status requires exactly one GitHub SSH repository URL\n\n");
-    process.stderr.write("Usage: dotf status <github-ssh-url>\n");
-    return 2;
+  const args = argv.slice(1);
+  const env = resolveDotfEnv();
+
+  if (args.length === 0) {
+    return runMainGit(env, ["status"]);
   }
 
-  const url = argv[1]!;
-  const parsed = parseGithubSshUrl(url);
-  if (!parsed) {
-    process.stderr.write(
-      `dotf: invalid GitHub SSH repository URL: ${url}\n` +
-        "Expected: git@github.com:<owner>/<repo>.git (or an ssh:// URL)\n",
-    );
-    return 2;
-  }
+  if (args.length === 1) {
+    const arg = args[0]!;
 
-  try {
-    const status = getRemoteStatus(url);
-    printRemoteStatus(status);
-    return 0;
-  } catch (error) {
-    if (error instanceof RemoteStatusError) {
-      process.stdout.write(`repository  ${url}\n`);
-      process.stdout.write("status      unreachable\n");
-      process.stdout.write(`error       ${error.message}\n`);
-      return 1;
+    if (parseGithubSshUrl(arg)) {
+      try {
+        const status = getRemoteStatus(arg);
+        printRemoteStatus(status);
+        return 0;
+      } catch (error) {
+        if (error instanceof RemoteStatusError) {
+          process.stdout.write(`repository  ${arg}\n`);
+          process.stdout.write("status      unreachable\n");
+          process.stdout.write(`error       ${error.message}\n`);
+          return 1;
+        }
+        throw error;
+      }
     }
-    throw error;
+
+    if (!arg.startsWith("-") && !existsSync(resolve(env.home, arg))) {
+      process.stderr.write(
+        `dotf: invalid GitHub SSH repository URL: ${arg}\n` +
+          "Expected: git@github.com:<owner>/<repo>.git (or an ssh:// URL)\n",
+      );
+      return 2;
+    }
   }
+
+  return runMainGit(env, argv);
 }
 
 async function handleImport(argv: string[]): Promise<number> {

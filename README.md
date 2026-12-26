@@ -4,6 +4,31 @@ Manage dotfiles and standalone configuration repositories.
 
 ## Implemented
 
+### Main repository git passthrough
+
+`dotf` wraps the main dotfiles repository as:
+
+```bash
+git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" <args...>
+```
+
+The git process runs with `$DOTFILES_HOME` as its working directory, so pathspecs are always relative to the work-tree root even when `dotf` is invoked from another directory.
+
+- `dotf` (no arguments) runs `git status`
+- `dotf status` runs local `git status` on the main repository
+- Any non-custom command is passed to git, for example:
+
+```bash
+dotf add -p
+dotf commit -m "update config"
+dotf push
+dotf log --oneline
+dotf diff
+dotf rm .old-config
+```
+
+Custom commands take precedence: `status <github-ssh-url>`, `import`, `restore`, `deps`, `help`, `--help`, `--version`.
+
 ### `dotf status <github-ssh-url>`
 
 Check a GitHub dotfiles repository without cloning it. Supports GitHub SSH URLs such as:
@@ -20,6 +45,8 @@ status      empty
 branch      -
 head        -
 ```
+
+When a single argument is a valid GitHub SSH URL, `dotf status` queries the remote repository instead of running local `git status`.
 
 `status` values:
 

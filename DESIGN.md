@@ -63,6 +63,19 @@ dotf/
 
 ## 子命令行为约定
 
+### 主仓库 git 透传（当前已实现）
+
+- 不带参数时等价于 `dotf status`，即对主仓库执行本地 `git status`。
+- 第一参数命中自定义子命令（`status` URL、`import`、`restore`、`deps`、`help`、`--help`、`--version`）则由 CLI 处理；其余参数原样传给 git：
+
+  ```bash
+  git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" "$@"
+  ```
+
+- git 子进程的工作目录固定为 `$DOTFILES_HOME`，因此即使在项目目录中运行 `dotf add .zshrc`，pathspec 也相对 work-tree 根目录。
+- 透传 git 的退出码和信号；主仓库不存在时给出明确提示并建议先 `dotf restore <url>`。
+- `dotf status` 不带额外参数时作用于本地主仓库；传入单个 GitHub SSH URL 时保留远端状态查询。
+
 ### `status <url>`（当前已实现的最小功能）
 
 - 接受 GitHub SSH 形式的 dotfiles 仓库地址，例如 `git@github.com:Ly1to/Ly1to-dotfiles.git`，也支持 `ssh://git@github.com/...`。
