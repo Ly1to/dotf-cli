@@ -56,3 +56,32 @@ export function parseGithubSshUrl(input: string): GithubSshRepo | null {
 
   return { owner, repo, url: input };
 }
+
+/**
+ * Normalize a GitHub repository URL to a case-insensitive identity.
+ * Supports SSH forms from parseGithubSshUrl and GitHub HTTPS URLs,
+ * so entries in config.tsv match regardless of protocol.
+ */
+export function githubRepoIdentity(input: string): string | null {
+  const ssh = parseGithubSshUrl(input);
+  if (ssh) {
+    return `github.com/${ssh.owner}/${ssh.repo}`.toLowerCase();
+  }
+
+  const httpsMatch = /^(?:https?:\/\/)?github\.com\/([^/\s]+)\/([^/\s]+)\/?$/i.exec(
+    input.trim(),
+  );
+  if (!httpsMatch) {
+    return null;
+  }
+
+  const owner = httpsMatch[1] ?? "";
+  let repo = httpsMatch[2] ?? "";
+  if (repo.endsWith(".git")) {
+    repo = repo.slice(0, -4);
+  }
+  if (!OWNER.test(owner) || !REPO.test(repo) || repo === "." || repo === "..") {
+    return null;
+  }
+  return `github.com/${owner}/${repo}`.toLowerCase();
+}

@@ -73,6 +73,18 @@ dotf/
   - `unreachable`：SSH 认证失败、仓库不存在或网络不可达，返回非零退出码。
 - 地址校验失败属于用法错误，返回退出码 2。
 
+### `import <url> [--path <path>]`（当前已实现）
+
+- 只处理独立配置仓库；主 dotfiles 仓库（bare + work-tree）走单独的恢复流程。
+- 先规范化 URL，并与 `$DOTFILES_HOME/.config/dotfiles/config.tsv` 中的记录比较；命中则使用清单里的 `path`。
+- 未命中时使用 `--path`；未提供则交互询问相对 `$HOME` 的路径；非交互且无路径时报错。
+- `--path` 与清单路径不一致时报错。
+- 目标为文件、非空目录或不同 Git 仓库时，询问是否备份，默认 `N`；取消时不修改任何文件。
+- 备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/<path>`。
+- 先 clone 到目标父目录下的临时目录，成功后再备份并替换，失败自动清理临时目录。
+- 目标已是同一仓库（remote 规范化后相同）时报告 `already-imported`，不重复克隆。
+- 导入成功后若清单未登记，询问是否写入 `config.tsv`（默认 `N`），确认后追加 `name<TAB>url<TAB>path`。
+
 ### 环境与配置
 
 - `DOTFILES_REPO` 默认 `~/.dotfiles`，`DOTFILES_HOME` 默认 `~`。

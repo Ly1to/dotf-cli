@@ -2,26 +2,39 @@
 import { realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { ConfigError } from "./config.js";
+import { resolveDotfEnv } from "./env.js";
+import {
+  importIndependentRepo,
+  ImportError,
+  type ImportResult,
+} from "./import-repo.js";
+import { Prompt } from "./prompt.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const HELP = `dotf - dotfiles repository manager
 
 Usage:
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
+  dotf import <github-ssh-url> [--path <path>]
+                                 Import an independent config repository into $HOME
   dotf help                      Show this help
   dotf --version                 Show version
 
 Examples:
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
+  dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
 
 Environment:
+  DOTFILES_HOME   Working home for target paths (default: $HOME)
+  DOTFILES_REPO   Main bare repository path (default: $DOTFILES_HOME/.dotfiles)
   GIT_TERMINAL_PROMPT is disabled for remote queries to avoid hanging on prompts.
 `;
 
-export function main(argv: string[]): number {
+export async function main(argv: string[]): Promise<number> {
   if (argv.length === 0 || argv[0] === "help" || argv[0] === "--help" || argv[0] === "-h") {
     process.stdout.write(HELP);
     return 0;
@@ -32,12 +45,20 @@ export function main(argv: string[]): number {
     return 0;
   }
 
-  if (argv[0] !== "status") {
-    process.stderr.write(`dotf: unknown command: ${argv[0]}\n\n`);
-    process.stderr.write(HELP);
-    return 2;
+  if (argv[0] === "status") {
+    return handleStatus(argv);
   }
 
+  if (argv[0] === "import") {
+    return handleImport(argv);
+  }
+
+  process.stderr.write(`dotf: unknown command: ${argv[0]}\n\n`);
+  process.stderr.write(HELP);
+  return 2;
+}
+
+function handleStatus(argv: string[]): number {
   if (argv.length !== 2) {
     process.stderr.write("dotf: status requires exactly one GitHub SSH repository URL\n\n");
     process.stderr.write("Usage: dotf status <github-ssh-url>\n");
@@ -69,6 +90,95 @@ export function main(argv: string[]): number {
   }
 }
 
+async function handleImport(argv: string[]): Promise<number> {
+  const parsedArgs = parseImportArgs(argv.slice(1));
+  if (typeof parsedArgs === "string") {
+    process.stderr.write(`dotf: ${parsedArgs}\n\n`);
+    process.stderr.write("Usage: dotf import <github-ssh-url> [--path <path>]\n");
+    return 2;
+  }
+
+  const url = parsedArgs.url;
+  if (!parseGithubSshUrl(url)) {
+    process.stderr.write(
+      `dotf: invalid GitHub SSH repository URL: ${url}\n` +
+        "Expected: git@github.com:<owner>/<repo>.git (or an ssh:// URL)\n",
+    );
+    return 2;
+  }
+
+  const env = resolveDotfEnv();
+  const prompt = new Prompt();
+  try {
+    const result = await importIndependentRepo(
+      env,
+      url,
+      { path: parsedArgs.path },
+      { prompt },
+    );
+    printImportResult(result);
+    return 0;
+  } catch (error) {
+    if (error instanceof ImportError || error instanceof ConfigError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error instanceof ImportError && error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  } finally {
+    prompt.close();
+  }
+}
+
+interface ParsedImportArgs {
+  url: string;
+  path?: string;
+}
+
+function parseImportArgs(args: string[]): ParsedImportArgs | string {
+  let url: string | undefined;
+  let path: string | undefined;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--path") {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("--")) {
+        return "--path requires a value";
+      }
+      path = value;
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("--path=")) {
+      path = arg.slice("--path=".length);
+      if (!path) {
+        return "--path requires a value";
+      }
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      return `unknown option: ${arg}`;
+    }
+    if (url === undefined) {
+      url = arg;
+      continue;
+    }
+    return `unexpected argument: ${arg}`;
+  }
+
+  if (url === undefined) {
+    return "import requires a GitHub SSH repository URL";
+  }
+  return { url, path };
+}
+
 function printRemoteStatus(status: {
   url: string;
   state: "ok" | "empty";
@@ -79,6 +189,18 @@ function printRemoteStatus(status: {
   process.stdout.write(`status      ${status.state}\n`);
   process.stdout.write(`branch      ${status.defaultBranch ?? "-"}\n`);
   process.stdout.write(`head        ${status.head ?? "-"}\n`);
+}
+
+function printImportResult(result: ImportResult): void {
+  process.stdout.write(`repository  ${result.url}\n`);
+  process.stdout.write(`target      ${result.relativePath}\n`);
+  process.stdout.write(`status      ${result.state}\n`);
+  if (result.state !== "cancelled") {
+    process.stdout.write(`registered  ${result.registration}\n`);
+  }
+  if (result.backupPath) {
+    process.stdout.write(`backup      ${result.backupPath}\n`);
+  }
 }
 
 function isEntryPoint(): boolean {
@@ -94,5 +216,13 @@ function isEntryPoint(): boolean {
 }
 
 if (isEntryPoint()) {
-  process.exitCode = main(process.argv.slice(2));
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      process.stderr.write(`dotf: ${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    },
+  );
 }

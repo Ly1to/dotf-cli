@@ -1,0 +1,86 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+
+export interface RepoEntry {
+  name: string;
+  url: string;
+  path: string;
+}
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConfigError";
+  }
+}
+
+export function configPath(home: string): string {
+  return join(home, ".config", "dotfiles", "config.tsv");
+}
+
+export function parseConfig(content: string): RepoEntry[] {
+  const entries: RepoEntry[] = [];
+
+  const lines = content.split(/\r?\n/);
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      return;
+    }
+
+    const fields = line.split("\t");
+    if (fields.length !== 3) {
+      throw new ConfigError(
+        `invalid config.tsv line ${index + 1}: expected 3 tab-separated fields (name, url, path)`,
+      );
+    }
+
+    const [name, url, path] = fields.map((field) => field.trim());
+    if (!name || !url || !path) {
+      throw new ConfigError(
+        `invalid config.tsv line ${index + 1}: fields must not be empty`,
+      );
+    }
+
+    if (entries.some((entry) => entry.name === name)) {
+      throw new ConfigError(
+        `invalid config.tsv line ${index + 1}: duplicate repository name "${name}"`,
+      );
+    }
+
+    entries.push({ name, url, path });
+  });
+
+  return entries;
+}
+
+export function readConfig(home: string): RepoEntry[] {
+  const path = configPath(home);
+  if (!existsSync(path)) {
+    return [];
+  }
+  return parseConfig(readFileSync(path, "utf8"));
+}
+
+export function appendRepoEntry(home: string, entry: RepoEntry): void {
+  const path = configPath(home);
+  const existing = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const prefix = existing.trim().length === 0 ? "# name\turl\tpath\n" : existing;
+  const separator = prefix.endsWith("\n") ? "" : "\n";
+  const content = `${prefix}${separator}${entry.name}\t${entry.url}\t${entry.path}\n`;
+
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(temporary, content, "utf8");
+  renameSync(temporary, path);
+}
+
+export function isValidRepoName(name: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name);
+}
