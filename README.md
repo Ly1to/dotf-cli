@@ -30,16 +30,43 @@
 
 完整命令见 [docs/commands.md](docs/commands.md)。
 
-## 📥 安装
+## 📥 安装与使用方式
 
 前置依赖：Node.js ≥ 20、git；使用 SSH 地址时需要 OpenSSH；自动安装系统包需要 Arch 的 `pacman` / `sudo`。详见 [docs/dependencies.md](docs/dependencies.md)。
 
+### 方式一：从源码安装（当前可用）
+
+需要 git、Node.js ≥ 20、pnpm，以及位于 `PATH` 中的 pnpm 全局 bin 目录。
+
 ```bash
+git clone git@github.com:Ly1to/dotf-cli.git
+cd dotf-cli
 pnpm install
 pnpm build
 pnpm add --global .
 dotf --version
 ```
+
+- `dist/` 不在仓库中，因此 `pnpm build` 不能省略
+- `pnpm add --global .` 会把全局 `dotf` 软链接到源码目录；之后更新只需 `git pull && pnpm install && pnpm build`
+- 不想全局安装时，构建后直接运行 `node dist/cli.js` 也可以
+
+### 方式二：安装 GitHub Release 的预构建 tarball（推荐）
+
+从 [Releases](https://github.com/Ly1to/dotf-cli/releases) 下载对应版本的 tarball，例如 `dotf-cli-1.0.0.tgz`：
+
+```bash
+pnpm add -g ./dotf-cli-1.0.0.tgz
+dotf --version
+```
+
+- 不需要克隆源码、安装 TypeScript 或本地构建
+- 仍需要 pnpm 和运行时依赖（Node.js ≥ 20、git 等）
+
+### 其他说明
+
+- 不推荐 `pnpm add -g git+<url>` 直接源码安装：安装阶段需要执行构建，要求用户具备开发依赖并处理 pnpm 的构建脚本权限，排查成本较高
+- npm registry 与 AUR 分发是后续计划，设计见 [docs/design.md](docs/design.md#分发路线)
 
 ## 🚀 快速上手
 
