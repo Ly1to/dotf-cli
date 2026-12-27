@@ -1,4 +1,6 @@
-# 支持命令
+# 命令速查
+
+命令用法与参数速查。特性目的见 [features.md](features.md)，设计见 [design.md](design.md)。
 
 ## 主仓库管理
 

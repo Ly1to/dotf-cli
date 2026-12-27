@@ -1,193 +1,135 @@
-# dotf 功能状态
+# dotf 特性
 
-本文档跟踪 `dotf-cli` 当前已实现和待实现的功能。命令速查见 [commands.md](commands.md)，详细设计见 [design.md](design.md)。
+本文档说明 `dotf` 各项特性**为什么存在**以及**当前状态**。命令用法见 [commands.md](commands.md)，实现设计见 [design.md](design.md)。
 
-## 已实现
+状态标记：`[x]` 已实现，`[ ]` 未实现。
 
-### CLI 基础
+## 已实现特性
 
-- [x] `dotf help` / `dotf --help` / `dotf -h`
-- [x] `dotf --version` / `dotf -v`
-- [x] 环境变量支持：
-  - `DOTFILES_HOME`：work-tree，默认 `$HOME`
-  - `DOTFILES_REPO`：主 bare 仓库路径，默认 `$DOTFILES_HOME/.dotfiles`
-- [x] 参数错误、操作失败返回非零退出码
+### 主仓库初始化（`dotf init`）
 
-### Git 身份
+- **目的**：在一台机器上从零建立主 dotfiles 仓库，采用 bare + `work-tree=$HOME`，不需要软链接，也不让仓库自身污染 `$HOME`。
+- **状态**：`[x]`
+- **说明**：固定 `HEAD=main`、`status.showUntrackedFiles=no`，写入内置 `info/exclude`（主仓库目录、备份目录、`.gitconfig`、受保护路径）；重复执行幂等；不自动提交。
+- 命令详见 [commands.md](commands.md#主仓库管理)。
 
-- [x] `dotf user`：查看全局 `user.name` / `user.email`
-- [x] `dotf user <name> <email>`：写入全局 git config，不保存身份文件
-- [x] `dotf restore` 成功后检查全局身份，缺失时仅输出提示
-- [x] `init` / `restore` 的 `info/exclude` 包含 `/.gitconfig`
-- [x] `dotf add` 拒绝跟踪 `.gitconfig`，包括显式路径、`-f` 和宽泛 pathspec
-- [x] 尝试暂存 `.gitconfig` 时自动移出 index 并返回非零
+### 主仓库 Git 透传
 
-### 主仓库初始化
+- **目的**：用 `dotf <git-cmd>` 直接以主仓库上下文操作配置，同时避免误用任意 git 子命令或危险 pathspec。
+- **状态**：`[x]`
+- **说明**：只允许白名单内的 git 子命令；相对路径按当前工作目录解析；透传 git 退出码；主仓库不存在时提示先 `restore`。
+- 允许的命令列表见 [commands.md](commands.md#主仓库管理)。
 
-- [x] `dotf init`：初始化本地 bare repo
-- [x] 显式设置 `HEAD` 为 `refs/heads/main`
-- [x] 设置 `status.showUntrackedFiles=no`
-- [x] 创建 `info/exclude`，包含 `/.dotfiles/`、`/.dotfiles-backup/`、`/.gitconfig`
-- [x] 支持已存在的空目录
-- [x] 重复执行返回 `already-initialized`，保留现有内容
-- [x] 拒绝非空非 Git 目录或非 bare 仓库
-- [x] 不自动 commit
+### Git 身份管理（`dotf user`）
 
-### 主仓库 git 透传
+- **目的**：全局 git 身份属于机器环境而不是配置内容，不应随 dotfiles 分发，也不应泄漏进仓库。
+- **状态**：`[x]`
+- **说明**：查看或写入全局 `user.name` / `user.email`；`init` / `restore` 将 `.gitconfig` 写入 `info/exclude`；`dotf add` 拒绝跟踪 `.gitconfig`，包括 `-f` 和宽泛 pathspec；`restore` 末尾在身份缺失时给出提示。
 
-- [x] `dotf`（无参数）执行主仓库的 `git status`
-- [x] `dotf status` 执行主仓库本地 `git status`
-- [x] 只将白名单内的 git 子命令透传给主仓库：
+### 受保护路径排除（`dotf exclude`）
 
-  ```text
-  add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
-  ```
+- **目的**：由独立仓库管理的目录（如 `.config/nvim`）或本地敏感目录不应被主仓库跟踪，并且要防止宽泛 `add` 误纳入。
+- **状态**：`[x]`
+- **说明**：路径写入声明文件 `excludes/paths.txt` 并同步到 `info/exclude`；`dotf add` 依据两者强制拒绝，误暂存会自动移出 index；已被跟踪的路径仅警告，不自动取消跟踪。
+- 声明文件布局见 [design.md](design.md#声明文件布局)。
 
-  透传时执行：
+### 远端仓库状态查询（`dotf status <url>`）
 
-  ```bash
-  git --git-dir="$DOTFILES_REPO" --work-tree="$DOTFILES_HOME" "$@"
-  ```
+- **目的**：在新机器恢复配置前先确认远端存在且可访问，避免盲目 clone 失败。
+- **状态**：`[x]`
+- **说明**：不 clone，用 `git ls-remote --symref` 查询；输出 `ok` / `empty` / `unreachable`；非交互安全（关闭终端提示、带超时）。
 
-- [x] 白名单之外的 git 子命令拒绝执行，返回退出码 2
-- [x] 相对路径按当前工作目录解析，例如在 `~/.config/yazi` 执行 `dotf add yazi.toml`
-- [x] 透传 git 退出码
-- [x] 主仓库不存在时提示先执行 `dotf restore <github-ssh-url>`
+### 主仓库恢复（`dotf restore`）
 
-### 远程仓库状态
+- **目的**：一条命令在新机器上恢复主仓库及基础系统依赖，且在覆盖本地文件前提供保护。
+- **状态**：`[x]`
+- **说明**：bare clone 到临时目录，检查冲突并支持备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/`（默认不备份），成功后再移动到位；支持空远端仓库和 `already-imported` 幂等；失败时回滚；成功后同步受保护路径并安装 `packages/base.txt`（交互式 TTY 下可选其他 `*.txt`，`--no-deps` 跳过全部）。
 
-- [x] `dotf status <github-ssh-url>`
-- [x] 支持 GitHub SSH URL 形式（`git@github.com:...`、`ssh://git@github.com/...`、`ssh.github.com`）
-- [x] 不 clone，通过 `git ls-remote --symref <url> HEAD` 查询
-- [x] 输出 `ok` / `empty` / `unreachable`
-- [x] 设置 `GIT_TERMINAL_PROMPT=0` 和 20 秒超时
+### 独立配置仓库导入（`dotf import`）
 
-### 导入独立配置仓库
+- **目的**：整目录独立仓库（如 nvim 配置）独立维护与版本化，同时能一键部署到 `$HOME` 的固定位置。
+- **状态**：`[x]`
+- **说明**：优先使用清单中登记的路径，其次 `--path`，否则交互询问；冲突时备份/取消；已登记同源仓库幂等；导入未登记仓库后可选择写入清单（默认不写入）。
 
-- [x] `dotf import <github-ssh-url> [--path <path>]`
-- [x] 从 `$DOTFILES_HOME/.config/dotfiles/repos/config.tsv` 按 URL 查找目标路径
-- [x] URL 规范化匹配（SSH / HTTPS、`.git` 后缀、大小写）
-- [x] `--path` 与 `config.tsv` 路径不一致时报错
-- [x] 未命中清单时使用 `--path`，否则交互询问相对 `$HOME` 的路径
-- [x] 路径必须位于 `$DOTFILES_HOME` 内，拒绝主仓库和备份目录等保留路径
-- [x] 目标不存在或为空目录时直接导入
-- [x] 目标已是同一仓库时返回 `already-imported`
-- [x] 目标冲突（文件、非空目录、不同仓库）时询问是否备份，默认 `N`
-- [x] 备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/<path>`
-- [x] 先 clone 到临时目录，成功后再备份并替换，失败自动清理
-- [x] 导入未登记仓库成功后询问是否写入 `config.tsv`，默认 `N`
-- [x] 写入 `config.tsv` 时保留原有注释和顺序，原子写入
+### 独立仓库清单管理（`dotf repos` / `dotf repo`）
 
-### 导入主 dotfiles 仓库
+- **目的**：用可跟踪的声明文件描述“这台机器还需要哪些独立配置仓库”，便于重建和批量管理，避免手工记录。
+- **状态**：`[x]`（清单查看、扫描登记、手动增删）
+- **说明**：`repos scan` 只扫描 `$DOTFILES_HOME/.config` 直接子目录，报告 `new / existing / conflict / skipped`，默认预览；增删保持清单注释与顺序，采用原子写入；不删除本地目录或远端仓库。
+- 清单格式与路径见 [design.md](design.md#声明文件布局)。
 
-- [x] `dotf restore <github-ssh-url> [--no-deps]`
-- [x] 使用 bare repo + `work-tree=$DOTFILES_HOME`
-- [x] 目标 bare 仓库路径为 `$DOTFILES_REPO`
-- [x] 目标路径不存在或为空目录时继续
-- [x] 目标已是同一仓库时返回 `already-imported`
-- [x] 目标已存在且不是同一仓库时拒绝覆盖
-- [x] 先 clone `--bare` 到临时目录
-- [x] 设置 `status.showUntrackedFiles=no`
-- [x] 创建 `info/exclude`，忽略主仓库目录和备份目录
-- [x] 检查远端 HEAD 跟踪文件与 `$HOME` 下现有文件的冲突
-- [x] 冲突时询问是否备份，默认 `N`；拒绝时不修改任何文件
-- [x] 备份到 `$DOTFILES_HOME/.dotfiles-backup/<timestamp>/`
-- [x] 成功 checkout 后再移动 bare 仓库到目标位置
-- [x] checkout / 移动失败时回滚备份并清理新写入的跟踪文件
-- [x] 支持空远端仓库（0 个文件）
-- [x] 导入成功后自动安装 `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`（缺失或为空则跳过）
-- [x] 扫描 `packages/` 目录其他 `*.txt` 可选包清单（直接子文件、排除 `base.txt`）
-- [x] 交互式 TTY 下逐个询问 `[y/N]`，默认拒绝；非交互默认跳过
-- [x] 多个被选中的可选文件合并去重后一次安装
-- [x] 空或格式错误的可选文件跳过并提示
-- [x] `--no-deps` 跳过自动依赖安装（含 base 和可选文件）
+### 系统包清单安装（`dotf deps`）
 
-### 系统依赖安装
+- **目的**：系统包依赖随 dotfiles 一起声明，机器之间可复用；恢复主仓库后能自动补齐缺失包。
+- **状态**：`[x]`（仅 Arch Linux / pacman）
+- **说明**：纯文本包列表，按行解析、校验包名、去重；用 `pacman -Qq` 比对后仅安装缺失包；支持 `--dry-run`；不额外弹确认，由 pacman 负责。
+- 文件格式见 [package-list-format.md](package-list-format.md)。
 
-- [x] `dotf deps <file> [--dry-run]`
-- [x] 纯文本包清单：每行一个包
-- [x] 支持 `#` 注释和空行，自动去重
-- [x] 校验包名，拒绝 `-` 开头和非法字符
-- [x] 通过 `pacman -Qq` 获取已安装包
-- [x] 只安装缺失包：`pacman -S --needed`
-- [x] 非 root 使用 `sudo pacman`；root 直接使用 `pacman`
-- [x] 不增加额外确认，由 pacman 自身交互确认
-- [x] `--dry-run` 只输出缺失项和将执行的命令
-- [x] 不支持 pacman 的环境明确报错
-- [x] 主仓库自动依赖读取路径：
-  `$DOTFILES_HOME/.config/dotfiles/packages/base.txt`
-- [x] 可选包清单目录：
-  `$DOTFILES_HOME/.config/dotfiles/packages/*.txt`
+### 声明文件目录布局
 
-### 声明文件目录分类
+- **目的**：所有“本机需要哪些仓库/包/排除路径”的声明集中在 `$DOTFILES_HOME/.config/dotfiles/`，由主仓库跟踪，使配置可迁移。
+- **状态**：`[x]`
+- **说明**：`repos/config.tsv`、`packages/*.txt`、`excludes/paths.txt` 各有单一职责；路径集中由 `src/layout.ts` 管理。
+- 目录结构见 [design.md](design.md#声明文件布局)。
 
-- [x] 独立仓库清单迁移到 `~/.config/dotfiles/repos/config.tsv`
-- [x] 包列表迁移到 `~/.config/dotfiles/packages/*.txt`
-- [x] 新增 `src/layout.ts` 统一管理声明文件路径
-- [x] `dotf exclude` 写入 `excludes/paths.txt` 并同步 `info/exclude`
-- [x] `dotf add` 按 `excludes/paths.txt` 和 `info/exclude` 强制拒绝受保护路径
-- [x] `dotf add` 拒绝 `.gitconfig`、嵌套仓库、宽泛 `$HOME` pathspec，并自动撤销误暂存的排除文件
+### 自动化测试
 
-### 独立仓库清单管理
+- **目的**：保证备份、回滚、幂等、路径校验等安全逻辑在重构时不退化。
+- **状态**：`[x]`
+- **说明**：使用 Node 内置 `node:test` 与临时目录测试，覆盖 `init`、透传、`status`、`import`、`restore`、`deps`、`repos`、`exclude`、`user`。
 
-- [x] `dotf repos`：列出 `config.tsv` 中登记的独立仓库
-- [x] `dotf repos scan [--write]`：只扫描 `$DOTFILES_HOME/.config` 直接子目录，不递归
-- [x] 识别直接子目录中的独立 Git 仓库（`.git`）并读取 `origin`
-- [x] 报告 `new` / `existing` / `conflict` / `skipped`
-- [x] 默认预览，`--write` 写入；TTY 交互下默认拒绝询问
-- [x] 保留已有清单和注释，只追加新条目，不删除本地不存在的条目
-- [x] `dotf repo add <name> <url> <path>`：校验唯一性和路径范围，原子追加
-- [x] `dotf repo rm <name...>`：删除清单条目，不删除本地目录或远程仓库
-- [x] 允许手动登记路径暂时不存在；路径存在但非 Git 仓库时警告
+## 未实现特性
 
-### 基础测试
+### 独立仓库 Git 透传
 
-- [x] `status`、`import`、`restore`、`deps`、`init`、`repos scan`、`repo add/rm`、`exclude`、主仓库 git 透传测试
-- [x] 当前测试总数：78，全部通过
+- **目的**：像操作主仓库一样对登记的单仓库执行 `add` / `commit` / `push` 等操作，无需手动 `cd` 和记住路径。
+- **状态**：`[ ]`
+- **计划**：`dotf repo <name> <git-args...>`。设计参见 [design.md](design.md#独立仓库透传)。
 
-## 待实现
+### 清单状态展示
 
-### 主仓库维护
+- **目的**：一眼看出清单中的独立仓库在本地是否存在、是否 dirty，便于判断需要导入还是同步。
+- **状态**：`[ ]`
+- **计划**：`dotf repos` 展示存在性、分支和 dirty 状态；`repos scan` 提供更细的冲突处理选项。
 
-- [ ] `dotf init --remote <url>` 或等价主仓库初始化方式（可评估是否与 `restore` 合并）
-- [ ] `dotf exclude --list` / `--rm`（可选扩展）
+### 同步与检查（`dotf sync` / `dotf doctor`）
 
-### 独立仓库管理扩展
+- **目的**：`sync` 用于日常跨机器更新所有配置且不覆盖本地修改；`doctor` 用于检查敏感文件误跟踪与基础环境健康度。
+- **状态**：`[ ]`
+- **计划**：流程与边界条件见 [design.md](design.md#同步-sync) 和 [design.md](design.md#健康检查-doctor)。
 
-- [ ] `dotf repo <name> <git-args...>`：向指定独立仓库透传 git 命令
-- [ ] `dotf repos` 展示存在性、分支和 dirty 状态
-- [ ] 更细的 `repos scan` 输出与冲突处理选项
+### 主仓库初始化远端（`dotf init --remote`）
 
-### 同步与检查
+- **目的**：`init` 之后一步关联远端并推送，减少从零开始时的手工 git 操作。
+- **状态**：`[ ]`
+- **计划**：`dotf init --remote <url>` 或等价方式，评估是否与 `restore` 合并。
 
-- [ ] `dotf sync`：
-  - 主仓库只恢复缺失的已跟踪文件，不覆盖本地修改
-  - 独立仓库不存在时 clone；已存在时 fetch + fast-forward
-  - 有本地修改、分叉、无 upstream、detached HEAD 时记录失败但不覆盖
-  - 单个仓库失败不影响其他仓库，最后汇总退出码
-- [ ] `dotf doctor`：
-  - 扫描主仓库和独立仓库已跟踪文件
-  - 检测 `.ssh`、history、token、key、password、`.env`、chromium 等敏感项
-  - 检查主仓库存在性、`config.tsv` 可解析性、`showUntrackedFiles` 等状态
-  - 可根据 `base.txt` 报告缺失依赖但不自动安装
-- [ ] `dotf sync --deps`（如需要）显式触发依赖安装
+### 排除清单管理扩展
 
-### 补全与分发
+- **目的**：查看和移除已记录的受保护路径，不必手动编辑 `paths.txt`。
+- **状态**：`[ ]`
+- **计划**：`dotf exclude --list` / `--rm`（可选扩展）。
 
-- [ ] `dotf completion zsh`
-- [ ] 包内附带 `_dotf` zsh 补全文件
-- [ ] npm 发布流程
-- [ ] AUR PKGBUILD（包名计划 `dotf-cli`）
+### Shell 补全
+
+- **目的**：降低子命令和路径的记忆成本。
+- **状态**：`[ ]`
+- **计划**：`dotf completion zsh` 及包内 `_dotf` 补全文件，见 [design.md](design.md#补全与分发)。
 
 ### 依赖管理扩展
 
-- [ ] AUR 支持（`yay` / `paru`，例如 `zinit`）
-- [ ] 其他发行版包管理器（如 Fedora `dnf`）
-- [ ] 可选包 / 分组依赖清单格式（当前只支持纯文本 pacman 包列表）
-- [ ] `dotf deps --yes` 或非交互模式（如需要）
+- **目的**：支持非 Arch 系统、AUR 包以及分组/可选依赖清单。
+- **状态**：`[ ]`
+- **计划**：AUR（`yay` / `paru`）、其他发行版包管理器、清单分组语法、`deps --yes` 非交互模式。
 
-### 其他设计项
+### 分发
 
-- [ ] `dotf help <cmd>` 子命令帮助
-- [ ] 更完整的 README / 使用文档
-- [ ] `dotf status` 与本地/远端参数规则进一步整理（当前：无参数本地，单个 GitHub SSH URL 查询远端）
+- **目的**：让用户无需克隆源码即可安装。
+- **状态**：`[ ]`
+- **计划**：npm 发布流程与 AUR PKGBUILD（包名 `dotf-cli`）。
+
+### 其他
+
+- **目的**：完善使用体验与文档。
+- **状态**：`[ ]`
+- **计划**：`dotf help <cmd>` 子命令帮助；`dotf status` 本地/远端参数规则进一步整理。
