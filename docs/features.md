@@ -122,7 +122,7 @@
 
 - **目的**：降低子命令和路径的记忆成本。
 - **状态**：`[ ]`
-- **计划**：`dotf completion zsh` 及包内 `_dotf` 补全文件，见 [design.md](design.md#补全与分发)。
+- **计划**：`dotf completion zsh` 及包内 `_dotf` 补全文件，见 [design.md](design.md#补全)。
 
 ### 依赖管理扩展
 
@@ -132,9 +132,13 @@
 
 ### 分发
 
-- **目的**：让用户无需克隆源码即可安装。
-- **状态**：`[ ]`
-- **计划**：npm 发布流程与 AUR PKGBUILD（包名 `dotf-cli`）。
+- **目的**：降低安装门槛，让用户不必自行克隆、安装依赖并编译。
+- **状态**：`[ ]`（当前可用方式仍为源码克隆 + `pnpm build` + `pnpm add --global .`）
+- **计划**：实现三条分发路线：
+  1. GitHub Release 预构建 tarball（`dotf-cli-<version>.tgz`，用户下载后直接安装）
+  2. npm registry 发布（`pnpm add -g dotf-cli`）
+  3. AUR `PKGBUILD`（包名 `dotf-cli`，`yay -S dotf-cli`）
+- **说明**：不优先支持 `pnpm add -g git+<url>` 直接源码安装（需要用户解析开发依赖并处理 pnpm 构建脚本许可，体验复杂）；具体设计见 [design.md](design.md#分发路线)。
 
 ### 其他
 

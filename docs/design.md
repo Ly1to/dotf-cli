@@ -133,11 +133,29 @@ dotf/
 - 可根据 `base.txt` 报告缺失系统依赖，但默认不安装。
 - 发现问题逐条输出并返回非零；无问题时输出简短通过信息。
 
-### 补全与分发
+### 补全
 
 - `dotf completion zsh` 输出静态补全脚本，支持子命令补全和按 `$HOME` 完成的路径，并可附带 `_dotf` 文件用于安装。
 - 接入补全时把 `fpath` 设置放在 `compinit` 之前；不要在 `~/.zshrc` 里定义 `dotf()` 函数，否则会遮蔽安装的 CLI。
-- 分发计划：npm 发布 + AUR `PKGBUILD`（包名 `dotf-cli`）。注意当前 `dist/` 被 git 忽略且 `package.json` 的 `files` 仅含 `dist`，发布前需补充构建产物策略（如 `prepare`/`prepack` 脚本）。
+
+### 分发路线
+
+当前基线是源码安装：用户克隆仓库后执行 `pnpm install && pnpm build && pnpm add --global .`，需要 git、Node ≥ 20、pnpm 和网络来获取开发依赖。以下三条路线值得实现，用于降低安装门槛：
+
+1. **GitHub Release 预构建 tarball**
+   - 由本地或 CI 执行 `pnpm pack` 生成 `dotf-cli-<version>.tgz`，作为 GitHub Release 附件。
+   - 用户下载后执行 `pnpm add -g ./dotf-cli-<version>.tgz`，无需本地构建。
+   - 不依赖 pnpm registry，适合自托管发布。
+2. **npm registry 发布**
+   - 发布包名 `dotf-cli`，用户执行 `pnpm add -g dotf-cli`。
+   - 发布前需要保证 tarball 包含构建产物（`dist/` 当前被 gitignore，`files` 仅含 `dist`），通过 `prepack` / `prepare` 脚本或 CI 构建解决。
+3. **AUR PKGBUILD**
+   - 包名 `dotf-cli`，用户通过 `yay -S dotf-cli` 安装。
+   - PKGBUILD 可从源码构建，也可引用 GitHub Release 的预构建 tarball。
+
+共同前置：版本号已从 `package.json` 单一来源读取，LICENSE 已为 MIT；每个版本打 `vX.Y.Z` tag 并编写 release notes；发布前必须通过 `pnpm test` 和打包产物校验。
+
+不优先支持 `pnpm add -g git+<url>`：它需要在安装阶段执行构建，要求用户具备开发依赖、可用的 pnpm 版本，并处理 pnpm 10+ 对依赖构建脚本的默认限制，安装失败时排查也更复杂。
 
 ### 依赖管理扩展
 
