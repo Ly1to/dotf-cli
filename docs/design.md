@@ -65,6 +65,7 @@ dotf/
 │   ├── init.ts / restore-main.ts / restore-deps.ts
 │   ├── import-repo.ts    # 独立仓库导入
 │   ├── sync.ts           # 主仓库与独立仓库同步
+│   ├── repo-git.ts       # 独立仓库 git 透传
 │   ├── repos.ts / config.ts / exclude.ts / add-guard.ts
 │   ├── deps.ts           # 包清单解析与 pacman 安装
 │   ├── remote-status.ts / repo-url.ts / user.ts / backup.ts / prompt.ts
@@ -80,6 +81,8 @@ dotf/
 ### 主仓库 Git 透传使用白名单
 
 不把任意参数直接交给 `git`，只允许固定白名单（见 [commands.md](commands.md#主仓库管理)）。原因：主仓库的 `work-tree` 是 `$HOME`，误用 `checkout`、`clean`、`remote` 等命令风险极高；拒绝时返回退出码 2，且不调用 git。
+
+独立仓库透传（`dotf repo <name> <git-cmd>`）复用同一白名单，只是把 git 进程的工作目录设为清单中记录的仓库路径；仓库未登记或本地不存在时不调用 git。
 
 ### `.gitconfig` 永不入库
 
@@ -121,10 +124,6 @@ dotf/
 ## 未实现功能的设计
 
 以下功能尚未实现，这里记录设计意图与边界条件；状态见 [features.md](features.md)。
-
-### 独立仓库透传
-
-`dotf repo <name> <git-args...>`：按 `config.tsv` 中的路径，在该独立仓库目录内执行 git 命令（同样限制白名单），退出码透传。用于对单个独立仓库执行 `add` / `commit` / `push`，而无需 `cd`。
 
 ### 健康检查 doctor
 

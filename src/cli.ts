@@ -33,6 +33,7 @@ import {
 import { excludesPathsPath } from "./layout.js";
 import { ensureExcludeFile } from "./main-repo-config.js";
 import { runMainGit } from "./main-repo.js";
+import { runRepoGit } from "./repo-git.js";
 import { parseGithubSshUrl } from "./repo-url.js";
 import {
   discoverOptionalPackageFiles,
@@ -79,6 +80,8 @@ Usage:
   dotf repo add <name> <url> <path>
                                  Manually register an independent repository
   dotf repo rm <name...>         Remove repository entries from config.tsv
+  dotf repo <name> <git-cmd> [args...]
+                                 Run an allowed git command in an independent repository
   dotf sync                      Sync main and registered independent repositories
   dotf restore <github-ssh-url> [--no-deps]
                                  Import the main dotfiles repository and install dependencies
@@ -98,6 +101,7 @@ Examples:
   dotf repos scan --write
   dotf repo add nvim git@github.com:Ly1to/lazy.nvim-config.git .config/nvim
   dotf repo rm nvim
+  dotf repo nvim log --oneline
   dotf sync
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
@@ -314,7 +318,7 @@ function handleRepo(argv: string[]): number {
   if (args.length === 0) {
     process.stderr.write("dotf: repo requires a subcommand\n\n");
     process.stderr.write(
-      "Usage: dotf repo add <name> <url> <path> | dotf repo rm <name...>\n",
+      "Usage: dotf repo add <name> <url> <path> | dotf repo rm <name...> | dotf repo <name> <git-args...>\n",
     );
     return 2;
   }
@@ -363,11 +367,13 @@ function handleRepo(argv: string[]): number {
     }
   }
 
-  process.stderr.write(`dotf: unknown repo subcommand: ${subcommand}\n\n`);
-  process.stderr.write(
-    "Usage: dotf repo add <name> <url> <path> | dotf repo rm <name...>\n",
-  );
-  return 2;
+  const gitArgs = args.slice(1);
+  if (gitArgs.length === 0) {
+    process.stderr.write(`dotf: repo ${subcommand} requires a git command\n\n`);
+    process.stderr.write("Usage: dotf repo <name> <git-args...>\n");
+    return 2;
+  }
+  return runRepoGit(env, subcommand!, gitArgs);
 }
 
 function reportRepoError(error: unknown): number {

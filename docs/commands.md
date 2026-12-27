@@ -112,6 +112,7 @@ dotf repos
 dotf repos scan [--write]
 dotf repo add <name> <url> <path>
 dotf repo rm <name...>
+dotf repo <name> <git-cmd> [args...]
 ```
 
 - `repos`：列出 `config.tsv`
@@ -121,6 +122,7 @@ dotf repo rm <name...>
   - 保留已有条目和注释，只追加新条目
 - `repo add`：手动登记，路径必须在 `$DOTFILES_HOME` 内
 - `repo rm`：删除清单条目，不删除本地目录或远程仓库
+- `repo <name> <git-cmd>`：在清单中指定独立仓库目录内执行 git 命令；与主仓库透传使用同一白名单（见[主仓库管理](#主仓库管理)），退出码透传
 
 清单文件：
 

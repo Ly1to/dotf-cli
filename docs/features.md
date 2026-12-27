@@ -65,6 +65,13 @@
 - **说明**：纯文本包列表，按行解析、校验包名、去重；用 `pacman -Qq` 比对后仅安装缺失包；支持 `--dry-run`；不额外弹确认，由 pacman 负责。
 - 文件格式见 [package-list-format.md](package-list-format.md)。
 
+### 独立仓库 Git 透传（`dotf repo <name> <git-cmd>`）
+
+- **目的**：像操作主仓库一样对登记的单仓库执行 `add` / `commit` / `push` 等操作，无需手动 `cd` 和记住路径。
+- **状态**：`[x]`
+- **说明**：命令在清单记录的目标目录内执行，复用主仓库 git 命令白名单，退出码透传；仓库未登记或本地不可用时给出提示（建议 `sync` / `import`）。
+- 命令见 [commands.md](commands.md#独立仓库清单)。
+
 ### 同步更新（`dotf sync`）
 
 - **目的**：日常更新所有配置到远端最新状态，不覆盖本地修改，也不把合并冲突写入真实配置文件。
@@ -83,15 +90,9 @@
 
 - **目的**：保证备份、回滚、幂等、路径校验等安全逻辑在重构时不退化。
 - **状态**：`[x]`
-- **说明**：使用 Node 内置 `node:test` 与临时目录测试，覆盖 `init`、透传、`status`、`import`、`restore`、`sync`、`deps`、`repos`、`exclude`、`user`。
+- **说明**：使用 Node 内置 `node:test` 与临时目录测试，覆盖 `init`、主仓库透传、独立仓库透传、`status`、`import`、`restore`、`sync`、`deps`、`repos`、`exclude`、`user`。
 
 ## 未实现特性
-
-### 独立仓库 Git 透传
-
-- **目的**：像操作主仓库一样对登记的单仓库执行 `add` / `commit` / `push` 等操作，无需手动 `cd` 和记住路径。
-- **状态**：`[ ]`
-- **计划**：`dotf repo <name> <git-args...>`。设计参见 [design.md](design.md#独立仓库透传)。
 
 ### 清单状态展示
 
