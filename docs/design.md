@@ -118,15 +118,19 @@ dotf/
 
 ### 同步 sync
 
-目标是不覆盖本地修改地让所有配置与远端一致：
+目标是在**不自动制造冲突**的前提下，让本机所有配置追上远端更新。常见情况（本地干净且仅落后远端）本质上就是 `fetch` + `--ff-only` 快进，不需要合并；只有本地同时有修改或有未推送提交、出现分叉时，才涉及合并决策。
 
 1. 主仓库存在性检查；若主仓库有提交但 `work-tree` 缺失已跟踪文件，**只恢复缺失文件**，不覆盖本地已有修改。
    - 注意：第一次 clone 后 `dotf checkout` 可恢复文件，但之后文件被删时普通 `git checkout` 基本是空操作，因此需要单独实现“仅恢复缺失文件”。
 2. 读取 `config.tsv`，逐个处理独立仓库：
    - 目录不存在或不是 Git 仓库：创建父目录后 `git clone`；
-   - 已是 Git 仓库：`fetch` 后只做 fast-forward 更新；
-   - 有本地修改、分叉、无 upstream 或 detached HEAD：记录失败，不覆盖。
+   - 已是 Git 仓库：`fetch` 后检查状态；
+     - 本地干净且仅落后远端：`merge --ff-only` 快进更新；
+     - 本地有修改、分叉、无 upstream 或 detached HEAD：记录失败，不覆盖；
+   - 主仓库有远端时采用同样的 fetch + fast-forward 规则。
 3. 单个仓库失败不影响其他仓库，最后汇总并返回非零退出码。
+
+默认不自动 merge/rebase 的原因：主仓库的 work-tree 是 `$HOME`，合并冲突会把冲突标记直接写入真实配置文件（甚至 `.gitconfig`），批量非交互同步也没有能力安全解决冲突。后续如需支持，应作为显式选项（如 `dotf sync --merge` 或 `--strategy <ff-only|merge|rebase>`），由用户主动接受冲突风险；默认仍保持 `--ff-only`。
 
 ### 健康检查 doctor
 

@@ -96,7 +96,7 @@
 
 - **目的**：`sync` 用于日常跨机器更新所有配置且不覆盖本地修改；`doctor` 用于检查敏感文件误跟踪与基础环境健康度。
 - **状态**：`[ ]`
-- **计划**：流程与边界条件见 [design.md](design.md#同步-sync) 和 [design.md](design.md#健康检查-doctor)。
+- **计划**：`sync` 默认按 fetch + fast-forward 更新，本地有修改或分叉时不自动合并；后续合并/变基作为显式选项。流程与边界条件见 [design.md](design.md#同步-sync) 和 [design.md](design.md#健康检查-doctor)。
 
 ### 主仓库初始化远端（`dotf init --remote`）
 
