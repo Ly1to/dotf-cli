@@ -82,6 +82,17 @@ dotf restore <github-ssh-url> [--no-deps]
 - 非交互环境跳过可选文件
 - `--no-deps`：跳过全部依赖安装
 
+## 同步更新
+
+```bash
+dotf sync
+```
+
+- 主仓库：恢复缺失的已跟踪文件，不覆盖本地已有修改；有 origin 时 fetch + fast-forward 更新
+- 独立仓库：本地不存在时 clone；已存在时 fetch + fast-forward 更新
+- 本地有修改、分叉、无 upstream 或 detached HEAD：报告失败，不覆盖、不自动合并
+- 单个仓库失败不影响其他仓库，最后汇总；存在失败时返回非零退出码
+
 ## 依赖安装
 
 ```bash

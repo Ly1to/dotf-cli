@@ -64,6 +64,7 @@ dotf/
 │   ├── git.ts / command.ts / main-repo.ts # 外部命令与主仓库 git 封装
 │   ├── init.ts / restore-main.ts / restore-deps.ts
 │   ├── import-repo.ts    # 独立仓库导入
+│   ├── sync.ts           # 主仓库与独立仓库同步
 │   ├── repos.ts / config.ts / exclude.ts / add-guard.ts
 │   ├── deps.ts           # 包清单解析与 pacman 安装
 │   ├── remote-status.ts / repo-url.ts / user.ts / backup.ts / prompt.ts
@@ -98,7 +99,16 @@ dotf/
 
 ### 清单驱动、可重建
 
-本机需要的独立仓库、系统包、受保护路径都以文本声明文件随主仓库分发，CLI 只负责解释和执行这些声明。这样换机流程可以收敛为 `restore`（主仓库 + 基础包）+ 清单驱动的 `import` / `deps`（后续由 `sync` 批量完成）。
+本机需要的独立仓库、系统包、受保护路径都以文本声明文件随主仓库分发，CLI 只负责解释和执行这些声明。这样换机流程可以收敛为 `restore`（主仓库 + 基础包）+ 清单驱动的 `import` / `deps`，日常更新由 `sync` 批量完成。
+
+### 同步策略（`sync`）
+
+- 主仓库与独立仓库统一按 **干净且仅落后远端 → fetch + fast-forward** 处理；本地干净是前提。
+- 本地有修改、分叉、无 upstream 或 detached HEAD 时报告失败，不覆盖、不自动 merge/rebase。原因：主仓库的 work-tree 是 `$HOME`，合并冲突会把冲突标记直接写入真实配置文件（甚至 `.gitconfig`），批量非交互同步也没有能力安全解决冲突。
+- 主仓库额外负责恢复缺失的已跟踪文件，且只恢复缺失文件，不碰已有本地文件。
+- 单个仓库失败不影响其他仓库，最后汇总并返回非零退出码。
+- 后续如需合并/变基，应作为显式选项（如 `dotf sync --merge` 或 `--strategy <ff-only|merge|rebase>`），默认保持 `--ff-only`。
+- 实现见 `src/sync.ts`，用法见 [commands.md](commands.md#同步更新)。
 
 ### 状态与文档分工
 
@@ -115,22 +125,6 @@ dotf/
 ### 独立仓库透传
 
 `dotf repo <name> <git-args...>`：按 `config.tsv` 中的路径，在该独立仓库目录内执行 git 命令（同样限制白名单），退出码透传。用于对单个独立仓库执行 `add` / `commit` / `push`，而无需 `cd`。
-
-### 同步 sync
-
-目标是在**不自动制造冲突**的前提下，让本机所有配置追上远端更新。常见情况（本地干净且仅落后远端）本质上就是 `fetch` + `--ff-only` 快进，不需要合并；只有本地同时有修改或有未推送提交、出现分叉时，才涉及合并决策。
-
-1. 主仓库存在性检查；若主仓库有提交但 `work-tree` 缺失已跟踪文件，**只恢复缺失文件**，不覆盖本地已有修改。
-   - 注意：第一次 clone 后 `dotf checkout` 可恢复文件，但之后文件被删时普通 `git checkout` 基本是空操作，因此需要单独实现“仅恢复缺失文件”。
-2. 读取 `config.tsv`，逐个处理独立仓库：
-   - 目录不存在或不是 Git 仓库：创建父目录后 `git clone`；
-   - 已是 Git 仓库：`fetch` 后检查状态；
-     - 本地干净且仅落后远端：`merge --ff-only` 快进更新；
-     - 本地有修改、分叉、无 upstream 或 detached HEAD：记录失败，不覆盖；
-   - 主仓库有远端时采用同样的 fetch + fast-forward 规则。
-3. 单个仓库失败不影响其他仓库，最后汇总并返回非零退出码。
-
-默认不自动 merge/rebase 的原因：主仓库的 work-tree 是 `$HOME`，合并冲突会把冲突标记直接写入真实配置文件（甚至 `.gitconfig`），批量非交互同步也没有能力安全解决冲突。后续如需支持，应作为显式选项（如 `dotf sync --merge` 或 `--strategy <ff-only|merge|rebase>`），由用户主动接受冲突风险；默认仍保持 `--ff-only`。
 
 ### 健康检查 doctor
 

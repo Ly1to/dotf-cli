@@ -22,6 +22,7 @@
 - `dotf init` / `dotf restore`：初始化或恢复主 dotfiles 仓库，冲突可备份，支持空远端仓库
 - `dotf add` / `commit` / `push` 等：以主仓库上下文操作配置，带安全校验
 - `dotf import` / `dotf repos`：导入、登记和管理独立配置仓库
+- `dotf sync`：恢复主仓库缺失文件，并对主仓库和清单中的独立仓库做 fetch + fast-forward 更新
 - `dotf exclude`：声明不归主仓库跟踪的路径，`add` 时强制生效
 - `dotf deps`：根据纯文本包清单用 pacman 安装缺失系统包（仅 Arch Linux）
 - `dotf user` / `dotf status <url>`：管理全局 git 身份，查询远端仓库状态
@@ -84,6 +85,8 @@ dotf add -p              # 安全暂存
 dotf commit -m "update"
 dotf push
 dotf log --oneline
+
+dotf sync                                     # 批量拉取更新（不覆盖本地修改）
 
 dotf exclude .config/nvim .config/mpv          # 声明不跟踪的路径
 dotf deps ~/.config/dotfiles/packages/base.txt # 安装缺失系统包

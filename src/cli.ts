@@ -49,6 +49,7 @@ import {
 } from "./repos.js";
 import { restoreMainRepo, RestoreError, type RestoreResult } from "./restore-main.js";
 import { getRemoteStatus, RemoteStatusError } from "./remote-status.js";
+import { syncRepos, SyncError, type SyncResult } from "./sync.js";
 import {
   getGlobalGitUser,
   setGlobalGitUser,
@@ -78,6 +79,7 @@ Usage:
   dotf repo add <name> <url> <path>
                                  Manually register an independent repository
   dotf repo rm <name...>         Remove repository entries from config.tsv
+  dotf sync                      Sync main and registered independent repositories
   dotf restore <github-ssh-url> [--no-deps]
                                  Import the main dotfiles repository and install dependencies
   dotf deps <file> [--dry-run]    Install missing packages from a plain-text list via pacman
@@ -96,6 +98,7 @@ Examples:
   dotf repos scan --write
   dotf repo add nvim git@github.com:Ly1to/lazy.nvim-config.git .config/nvim
   dotf repo rm nvim
+  dotf sync
   dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
   dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
   dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
@@ -152,6 +155,10 @@ export async function main(argv: string[]): Promise<number> {
 
   if (argv[0] === "restore") {
     return handleRestore(argv);
+  }
+
+  if (argv[0] === "sync") {
+    return handleSync(argv);
   }
 
   if (argv[0] === "deps") {
@@ -806,6 +813,47 @@ function printImportResult(result: ImportResult): void {
   if (result.backupPath) {
     process.stdout.write(`backup      ${result.backupPath}\n`);
   }
+}
+
+function handleSync(argv: string[]): number {
+  const args = argv.slice(1);
+  if (args.length > 0) {
+    process.stderr.write(`dotf: unexpected argument: ${args[0]}\n\n`);
+    process.stderr.write("Usage: dotf sync\n");
+    return 2;
+  }
+
+  try {
+    const result = syncRepos(resolveDotfEnv());
+    printSyncResult(result);
+    return result.failed > 0 ? 1 : 0;
+  } catch (error) {
+    if (error instanceof SyncError || error instanceof ConfigError) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      if (error instanceof SyncError && error.detail) {
+        process.stderr.write(`${error.detail}\n`);
+      }
+      return 1;
+    }
+    if (error instanceof Error) {
+      process.stderr.write(`dotf: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+}
+
+function printSyncResult(result: SyncResult): void {
+  for (const item of result.items) {
+    process.stdout.write(`repository  ${item.name}\n`);
+    process.stdout.write(`path        ${item.path}\n`);
+    process.stdout.write(`status      ${item.status}\n`);
+    if (item.detail) {
+      process.stdout.write(`detail      ${item.detail}\n`);
+    }
+  }
+  process.stdout.write(`failed      ${result.failed}\n`);
+  process.stdout.write(`result      ${result.failed > 0 ? "failed" : "ok"}\n`);
 }
 
 function handleDeps(argv: string[]): number {

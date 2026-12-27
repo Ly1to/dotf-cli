@@ -65,6 +65,13 @@
 - **说明**：纯文本包列表，按行解析、校验包名、去重；用 `pacman -Qq` 比对后仅安装缺失包；支持 `--dry-run`；不额外弹确认，由 pacman 负责。
 - 文件格式见 [package-list-format.md](package-list-format.md)。
 
+### 同步更新（`dotf sync`）
+
+- **目的**：日常更新所有配置到远端最新状态，不覆盖本地修改，也不把合并冲突写入真实配置文件。
+- **状态**：`[x]`
+- **说明**：主仓库先恢复缺失的已跟踪文件（不碰已有文件），有 origin 时 fetch + fast-forward；清单中的独立仓库不存在则 clone，已存在则 fetch + fast-forward；本地修改、分叉、无 upstream、detached HEAD 均报告失败并跳过，单个失败不影响其他仓库。
+- 命令见 [commands.md](commands.md#同步更新)，策略说明见 [design.md](design.md#同步策略)。
+
 ### 声明文件目录布局
 
 - **目的**：所有“本机需要哪些仓库/包/排除路径”的声明集中在 `$DOTFILES_HOME/.config/dotfiles/`，由主仓库跟踪，使配置可迁移。
@@ -76,7 +83,7 @@
 
 - **目的**：保证备份、回滚、幂等、路径校验等安全逻辑在重构时不退化。
 - **状态**：`[x]`
-- **说明**：使用 Node 内置 `node:test` 与临时目录测试，覆盖 `init`、透传、`status`、`import`、`restore`、`deps`、`repos`、`exclude`、`user`。
+- **说明**：使用 Node 内置 `node:test` 与临时目录测试，覆盖 `init`、透传、`status`、`import`、`restore`、`sync`、`deps`、`repos`、`exclude`、`user`。
 
 ## 未实现特性
 
@@ -92,11 +99,11 @@
 - **状态**：`[ ]`
 - **计划**：`dotf repos` 展示存在性、分支和 dirty 状态；`repos scan` 提供更细的冲突处理选项。
 
-### 同步与检查（`dotf sync` / `dotf doctor`）
+### 健康检查（`dotf doctor`）
 
-- **目的**：`sync` 用于日常跨机器更新所有配置且不覆盖本地修改；`doctor` 用于检查敏感文件误跟踪与基础环境健康度。
+- **目的**：检查敏感文件是否被误跟踪，以及基础环境配置是否健康。
 - **状态**：`[ ]`
-- **计划**：`sync` 默认按 fetch + fast-forward 更新，本地有修改或分叉时不自动合并；后续合并/变基作为显式选项。流程与边界条件见 [design.md](design.md#同步-sync) 和 [design.md](design.md#健康检查-doctor)。
+- **计划**：扫描主仓库和独立仓库已跟踪文件，检测敏感项并检查基础状态；流程与边界条件见 [design.md](design.md#健康检查-doctor)。
 
 ### 主仓库初始化远端（`dotf init --remote`）
 
