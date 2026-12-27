@@ -2,6 +2,7 @@
   "name": "dotf-cli",
   "version": "0.14.0",
   "description": "Manage dotfiles and standalone configuration repositories",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "dotf": "dist/cli.js"
