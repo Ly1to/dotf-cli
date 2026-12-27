@@ -50,6 +50,8 @@ $DOTFILES_HOME/.config/dotfiles/
 
 为什么同时需要 `paths.txt` 和 `info/exclude`：`info/exclude` 位于 bare 仓库内、不被版本跟踪，换机后不会自动存在；`paths.txt` 随主仓库分发，在 `init`、`restore`、`exclude` 时重新生成 `info/exclude`，两者共同成为 `dotf add` 的安全校验依据。
 
+`repos/config.tsv` 中登记的独立仓库路径由 `dotf add` 直接读取清单并自动拒绝（包括宽泛 pathspec 误暂存后的清理），不需要在 `excludes/paths.txt` 中重复声明；`paths.txt` 用于其他不属于独立仓库的受保护路径。
+
 ## 项目结构
 
 ```text

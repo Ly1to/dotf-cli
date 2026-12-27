@@ -216,6 +216,70 @@ test("dotf rejects adding a nested git repository path", () => {
   }
 });
 
+test("dotf rejects adding a registered independent repository without exclude manifest", () => {
+  const ctx = setup();
+  try {
+    mkdirSync(join(ctx.home, ".config/nvim/.git"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config/nvim/init.lua"), "return {}\n");
+    mkdirSync(join(ctx.home, ".config/dotfiles/repos"), { recursive: true });
+    writeFileSync(
+      join(ctx.home, ".config/dotfiles/repos/config.tsv"),
+      "# name\turl\tpath\n" +
+        "nvim\tgit@github.com:Ly1to/lazy.nvim-config.git\t.config/nvim\n",
+    );
+
+    const dirAdd = ctx.runCli(["add", ".config/nvim"], { cwd: ctx.home });
+    assert.equal(dirAdd.status, 1);
+    assert.match(
+      dirAdd.stderr,
+      /independent repository "nvim" registered in config\.tsv/,
+    );
+
+    const fileAdd = ctx.runCli(["add", ".config/nvim/init.lua"], {
+      cwd: ctx.home,
+    });
+    assert.equal(fileAdd.status, 1);
+    assert.match(
+      fileAdd.stderr,
+      /independent repository "nvim" registered in config\.tsv/,
+    );
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
+    assert.equal(files.trim(), "");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf removes registered independent repo files staged by a broad pathspec", () => {
+  const ctx = setup();
+  try {
+    mkdirSync(join(ctx.home, ".config/plain"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config/plain/note.txt"), "note\n");
+    mkdirSync(join(ctx.home, ".config/nvim/.git"), { recursive: true });
+    writeFileSync(join(ctx.home, ".config/nvim/init.lua"), "return {}\n");
+    mkdirSync(join(ctx.home, ".config/dotfiles/repos"), { recursive: true });
+    writeFileSync(
+      join(ctx.home, ".config/dotfiles/repos/config.tsv"),
+      "nvim\tgit@github.com:Ly1to/lazy.nvim-config.git\t.config/nvim\n",
+    );
+
+    const add = ctx.runCli(["add", ".config/*"], { cwd: ctx.home });
+    assert.equal(add.status, 1);
+    assert.match(add.stderr, /refusing to track protected path|excluded path/);
+
+    const files = ctx.git(["--git-dir", ctx.repoPath, "ls-files"]).stdout;
+    const tracked = files
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    assert.ok(tracked.includes(".config/plain/note.txt"));
+    assert.ok(!tracked.some((file) => file.startsWith(".config/nvim")));
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 test("dotf reports missing main repository before running git", () => {
   const root = mkdtempSync(join(tmpdir(), "dotf-main-test-"));
   const home = join(root, "home");

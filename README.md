@@ -11,7 +11,7 @@
 `dotf` 的做法：
 
 - 🏠 **主仓库采用 bare repo + `work-tree=$HOME`**：配置文件原地生效，不需要软链接，仓库元数据集中在 `~/.dotfiles`，不会在 `$HOME` 下生成 `.git`。
-- 🛡️ **对“整个 `$HOME` 都能被 git 操作”做防呆**：git 子命令走白名单，`dotf add` 会拒绝 `.gitconfig`、受保护路径、嵌套仓库和宽泛 pathspec。
+- 🛡️ **对“整个 `$HOME` 都能被 git 操作”做防呆**：git 子命令走白名单，`dotf add` 会拒绝 `.gitconfig`、受保护路径、已登记的独立仓库、嵌套仓库和宽泛 pathspec。
 - 📦 **整目录配置（如 nvim）作为独立仓库**：`$HOME/.config/dotfiles/` 下的声明文件记录需要哪些独立仓库、系统包和排除路径，随主仓库一起分发。
 - 🧯 **覆盖前先备份、默认保守**：恢复或导入时先 clone 到临时目录，冲突默认不覆盖，失败会回滚。
 
@@ -24,7 +24,7 @@
 - `dotf import` / `dotf repos`：导入、登记和管理独立配置仓库
 - `dotf repo <name> <git-cmd>`：以独立仓库为工作目录执行白名单内的 git 命令
 - `dotf sync`：恢复主仓库缺失文件，并对主仓库和清单中的独立仓库做 fetch + fast-forward 更新
-- `dotf exclude`：声明不归主仓库跟踪的路径，`add` 时强制生效
+- `dotf exclude`：声明不归主仓库跟踪的路径，`add` 时强制生效（已登记的独立仓库会自动保护，无需重复排除）
 - `dotf deps`：根据纯文本包清单用 pacman 安装缺失系统包（仅 Arch Linux）
 - `dotf user` / `dotf status <url>`：管理全局 git 身份，查询远端仓库状态
 
@@ -116,7 +116,8 @@ dotf log --oneline
 
 dotf sync                                     # 批量拉取更新（不覆盖本地修改）
 
-dotf exclude .config/nvim .config/mpv          # 声明不跟踪的路径
+dotf exclude .local/share/uv                  # 声明其他不跟踪的路径
+# 已在 repos/config.tsv 登记的独立仓库无需 exclude，dotf add 会自动拒绝
 dotf deps ~/.config/dotfiles/packages/base.txt # 安装缺失系统包
 ```
 

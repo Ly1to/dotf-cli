@@ -22,6 +22,7 @@ add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
 
 - 拒绝 `.gitconfig`（包括 `-f` 和 glob）
 - 拒绝 `excludes/paths.txt` 中的路径
+- 拒绝 `repos/config.tsv` 中登记的独立仓库路径（无需重复写入排除清单）
 - 拒绝 `info/exclude` 中的路径
 - 拒绝指向 `$HOME` 本身的宽泛 pathspec（如在家目录执行 `dotf add .`）
 - 拒绝嵌套的独立 Git 仓库路径
@@ -41,6 +42,7 @@ dotf exclude <path...>
 
 - 将路径写入 `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`
 - 同步写入 `$DOTFILES_REPO/info/exclude`
+- 已在 `repos/config.tsv` 登记的独立仓库路径无需重复写入，`dotf add` 会自动拒绝
 - 路径必须在 `$DOTFILES_HOME` 内
 - 不允许排除 `.config/dotfiles` 目录或其内容
 - 去重并保留已有注释和顺序
@@ -49,8 +51,10 @@ dotf exclude <path...>
 示例：
 
 ```bash
-dotf exclude .config/nvim .config/mpv
+dotf exclude .local/share/uv
 ```
+
+已在 `repos/config.tsv` 登记的独立仓库（如 `.config/nvim`）无需再执行 `dotf exclude`。
 
 ## 初始化、身份与远程状态
 

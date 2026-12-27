@@ -9,8 +9,9 @@ import {
   sep,
 } from "node:path";
 import process from "node:process";
+import { readConfig } from "./config.js";
 import type { DotfEnv } from "./env.js";
-import { isSameOrInside } from "./env.js";
+import { isSameOrInside, resolveTargetPath } from "./env.js";
 import { matchesExcludePath } from "./exclude.js";
 
 export function extractAddPaths(args: string[]): string[] {
@@ -32,6 +33,14 @@ export function extractAddPaths(args: string[]): string[] {
 export function precheckAdd(env: DotfEnv, addArgs: string[]): string | null {
   const rawPaths = extractAddPaths(addArgs);
   const rootRelative: string[] = [];
+  let independentRepos: IndependentRepoPath[];
+  try {
+    independentRepos = loadIndependentRepoPaths(env);
+  } catch (error) {
+    return `cannot read config.tsv: ${
+      error instanceof Error ? error.message : String(error)
+    }`;
+  }
 
   for (const raw of rawPaths) {
     const absolute = resolveArgument(env, raw);
@@ -47,6 +56,11 @@ export function precheckAdd(env: DotfEnv, addArgs: string[]): string | null {
     const manifestMatch = matchesExcludePath(env, absolute);
     if (manifestMatch) {
       return `path is excluded by excludes/paths.txt: ${manifestMatch}`;
+    }
+
+    const independentMatch = matchIndependentRepo(independentRepos, absolute);
+    if (independentMatch) {
+      return `refusing to add path inside independent repository "${independentMatch.name}" registered in config.tsv: ${independentMatch.relative}`;
     }
 
     const nestedRepo = findNestedRepo(env, absolute);
@@ -105,14 +119,30 @@ export function postcheckAdd(
     return { violations: [] };
   }
 
+  let independentRepos: IndependentRepoPath[] = [];
+  try {
+    independentRepos = loadIndependentRepoPaths(env);
+  } catch {
+    independentRepos = [];
+  }
+
   const violations: string[] = [];
   for (const file of newlyTracked) {
     if (file === ".gitconfig") {
       violations.push(file);
       continue;
     }
-    const manifestMatch = matchesExcludePath(env, resolve(env.home, file));
+    const absolute = resolve(env.home, file);
+    const manifestMatch = matchesExcludePath(env, absolute);
     if (manifestMatch) {
+      violations.push(file);
+      continue;
+    }
+    if (matchIndependentRepo(independentRepos, absolute)) {
+      violations.push(file);
+      continue;
+    }
+    if (findNestedRepo(env, absolute)) {
       violations.push(file);
       continue;
     }
@@ -143,6 +173,35 @@ export function postcheckAdd(
   }
 
   return { violations };
+}
+
+interface IndependentRepoPath {
+  name: string;
+  relative: string;
+  absolute: string;
+}
+
+function loadIndependentRepoPaths(env: DotfEnv): IndependentRepoPath[] {
+  return readConfig(env.home).flatMap((entry) => {
+    try {
+      const target = resolveTargetPath(env, entry.path);
+      return [{ name: entry.name, ...target }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function matchIndependentRepo(
+  repos: IndependentRepoPath[],
+  absolute: string,
+): IndependentRepoPath | null {
+  for (const repo of repos) {
+    if (isSameOrInside(repo.absolute, absolute)) {
+      return repo;
+    }
+  }
+  return null;
 }
 
 function resolveArgument(env: DotfEnv, arg: string): string {

@@ -30,7 +30,7 @@
 
 - **目的**：由独立仓库管理的目录（如 `.config/nvim`）或本地敏感目录不应被主仓库跟踪，并且要防止宽泛 `add` 误纳入。
 - **状态**：`[x]`
-- **说明**：路径写入声明文件 `excludes/paths.txt` 并同步到 `info/exclude`；`dotf add` 依据两者强制拒绝，误暂存会自动移出 index；已被跟踪的路径仅警告，不自动取消跟踪。
+- **说明**：路径写入声明文件 `excludes/paths.txt` 并同步到 `info/exclude`；`dotf add` 依据两者强制拒绝，误暂存会自动移出 index；已被跟踪的路径仅警告，不自动取消跟踪。已在 `repos/config.tsv` 登记的独立仓库路径由 `dotf add` 自动拒绝，无需再写入 `excludes/paths.txt`。
 - 声明文件布局见 [design.md](design.md#声明文件布局)。
 
 ### 远端仓库状态查询（`dotf status <url>`）
