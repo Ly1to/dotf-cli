@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { parseGithubSshUrl } from "../dist/repo-url.js";
@@ -97,4 +98,15 @@ test("CLI help exits successfully", () => {
   });
   assert.equal(result.status, 0);
   assert.match(result.stdout, /dotf status <github-ssh-url>/);
+});
+
+test("CLI version matches package.json", () => {
+  const pkg = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const result = spawnSync(process.execPath, [CLI, "--version"], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.trim(), pkg.version);
 });

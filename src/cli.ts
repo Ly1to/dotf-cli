@@ -58,7 +58,23 @@ import {
   type GitUser,
 } from "./user.js";
 
-const VERSION = "0.14.0";
+function readVersion(): string {
+  try {
+    const raw = readFileSync(
+      new URL("../package.json", import.meta.url),
+      "utf8",
+    );
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version === "string" && parsed.version.trim()) {
+      return parsed.version.trim();
+    }
+  } catch {
+    // Fall through to the placeholder version.
+  }
+  return "0.0.0";
+}
+
+const VERSION = readVersion();
 
 const HELP = `dotf - dotfiles repository manager
 
