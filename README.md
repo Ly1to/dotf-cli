@@ -1,66 +1,76 @@
-# dotf-cli
+# 🗂️ dotf-cli
 
-在类 POSIX 系统上用 Git 管理 dotfiles 和独立配置仓库的命令行工具，目标是在新机器上**十分钟内恢复完整配置**。
+在类 POSIX 系统上用 Git 管理 dotfiles 和独立配置仓库的命令行工具。
 
-核心模型：主 dotfiles 仓库是 bare 仓库，工作区就是 `$HOME`，因此无需软链接即可直接跟踪零散配置文件；整目录配置（如 nvim）作为独立仓库登记在主仓库的清单中，由 `dotf` 统一管理。
+目标很简单：**让一台新机器上的配置文件、独立配置仓库和系统包依赖，都能由一套可版本化的声明恢复出来。**
 
-## 前置依赖
+## 💡 它解决什么问题
 
-- Node.js ≥ 20
-- git
-- OpenSSH（使用 `git@github.com:...` 等 SSH 地址时）
-- Arch Linux 的 `pacman` / `sudo`（仅自动安装系统包时需要）
+管理 dotfiles 常见三种做法各有痛点：手动复制难以追溯；软链接方案需要维护映射；把整个 `$HOME` 当仓库又容易误提交。
 
-完整说明见 [docs/dependencies.md](docs/dependencies.md)。
+`dotf` 的做法：
 
-## 安装
+- 🏠 **主仓库采用 bare repo + `work-tree=$HOME`**：配置文件原地生效，不需要软链接，仓库元数据集中在 `~/.dotfiles`，不会在 `$HOME` 下生成 `.git`。
+- 🛡️ **对“整个 `$HOME` 都能被 git 操作”做防呆**：git 子命令走白名单，`dotf add` 会拒绝 `.gitconfig`、受保护路径、嵌套仓库和宽泛 pathspec。
+- 📦 **整目录配置（如 nvim）作为独立仓库**：`$HOME/.config/dotfiles/` 下的声明文件记录需要哪些独立仓库、系统包和排除路径，随主仓库一起分发。
+- 🧯 **覆盖前先备份、默认保守**：恢复或导入时先 clone 到临时目录，冲突默认不覆盖，失败会回滚。
+
+想了解每个特性的目的与状态，看 [docs/features.md](docs/features.md)；想了解架构与设计决策，看 [docs/design.md](docs/design.md)。
+
+## ✨ 核心能力
+
+- `dotf init` / `dotf restore`：初始化或恢复主 dotfiles 仓库，冲突可备份，支持空远端仓库
+- `dotf add` / `commit` / `push` 等：以主仓库上下文操作配置，带安全校验
+- `dotf import` / `dotf repos`：导入、登记和管理独立配置仓库
+- `dotf exclude`：声明不归主仓库跟踪的路径，`add` 时强制生效
+- `dotf deps`：根据纯文本包清单用 pacman 安装缺失系统包（仅 Arch Linux）
+- `dotf user` / `dotf status <url>`：管理全局 git 身份，查询远端仓库状态
+
+完整命令见 [docs/commands.md](docs/commands.md)。
+
+## 📥 安装
+
+前置依赖：Node.js ≥ 20、git；使用 SSH 地址时需要 OpenSSH；自动安装系统包需要 Arch 的 `pacman` / `sudo`。详见 [docs/dependencies.md](docs/dependencies.md)。
 
 ```bash
 pnpm install
 pnpm build
 pnpm add --global .
-```
-
-安装后 `dotf` 位于 pnpm 全局 bin 目录，确认它在 `PATH` 中：
-
-```bash
 dotf --version
 ```
 
-## 十分钟开始
+## 🚀 快速上手
 
-### 场景 A：恢复已有 dotfiles（新机器）
+### 恢复已有 dotfiles
 
 ```bash
-# 1. 检查远端主仓库是否存在
+# 1. 检查远端主仓库状态
 dotf status git@github.com:Ly1to/Ly1to-dotfiles.git
 
-# 2. 恢复主仓库到 $HOME（冲突文件默认不覆盖，可备份）
+# 2. 恢复主仓库到 $HOME（冲突默认不覆盖，可备份）
 dotf restore git@github.com:Ly1to/Ly1to-dotfiles.git
 
-# 3. 确认全局 git 身份；未配置时 restore 也会提示
+# 3. 确认全局 git 身份（未配置时 restore 也会提示）
 dotf user
 dotf user YourName your@email.com
 
-# 4. 恢复清单中登记的独立配置仓库（如 nvim）
+# 4. 恢复清单中登记的独立配置仓库
 dotf repos
 dotf import git@github.com:Ly1to/lazy.nvim-config.git --path .config/nvim
 ```
 
-`restore` 会自动安装主仓库里的包清单（可用 `--no-deps` 跳过这些安装）。
+`restore` 会自动安装主仓库中的包清单，可用 `--no-deps` 跳过。
 
-### 场景 B：从零开始
+### 从零开始
 
 ```bash
-# 1. 初始化主 bare 仓库（默认 ~/.dotfiles），并设置全局 git 身份
 dotf init
 dotf user YourName your@email.com
 
-# 2. 在配置所在目录把文件加入主仓库（按当前目录解析路径）
+# 在配置所在目录按当前目录解析路径
 dotf add ~/.zshrc
 cd ~/.config/yazi && dotf add yazi.toml
 
-# 3. 提交并推送到远端
 dotf commit -m "init dotfiles"
 git --git-dir="$HOME/.dotfiles" remote add origin git@github.com:You/your-dotfiles.git
 dotf push -u origin main
@@ -70,19 +80,16 @@ dotf push -u origin main
 
 ```bash
 dotf                     # 主仓库 git status
-dotf add -p              # 安全暂存，拒绝 .gitconfig、受保护路径和宽泛 pathspec
+dotf add -p              # 安全暂存
 dotf commit -m "update"
 dotf push
 dotf log --oneline
 
-# 让主仓库忽略由独立仓库管理的目录
-dotf exclude .config/nvim .config/mpv
-
-# 根据包清单安装缺失的系统包
-dotf deps ~/.config/dotfiles/packages/base.txt
+dotf exclude .config/nvim .config/mpv          # 声明不跟踪的路径
+dotf deps ~/.config/dotfiles/packages/base.txt # 安装缺失系统包
 ```
 
-## 文档
+## 📚 文档
 
 | 文档 | 内容 |
 |------|------|
@@ -92,7 +99,7 @@ dotf deps ~/.config/dotfiles/packages/base.txt
 | [docs/dependencies.md](docs/dependencies.md) | 运行时与开发依赖 |
 | [docs/package-list-format.md](docs/package-list-format.md) | 包列表文件格式 |
 
-## 开发
+## 🛠️ 开发
 
 ```bash
 pnpm install
