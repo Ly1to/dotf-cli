@@ -16,6 +16,10 @@ export function basePackagesPath(home: string): string {
   return resolve(packagesDirForHome(home), "base.txt");
 }
 
+export function excludesDirForHome(home: string): string {
+  return resolve(dotfilesDirForHome(home), "excludes");
+}
+
 export function excludesPathsPath(home: string): string {
-  return resolve(dotfilesDirForHome(home), "excludes", "paths.txt");
+  return resolve(excludesDirForHome(home), "paths.txt");
 }

@@ -55,7 +55,7 @@ export function precheckAdd(env: DotfEnv, addArgs: string[]): string | null {
 
     const manifestMatch = matchesExcludePath(env, absolute);
     if (manifestMatch) {
-      return `path is excluded by excludes/paths.txt: ${manifestMatch}`;
+      return `path is excluded by excludes/*.txt: ${manifestMatch}`;
     }
 
     const independentMatch = matchIndependentRepo(independentRepos, absolute);

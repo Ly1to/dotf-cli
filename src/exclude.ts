@@ -2,17 +2,21 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   isSameOrInside,
   resolveTargetPath,
   type DotfEnv,
 } from "./env.js";
-import { dotfilesDirForHome, excludesPathsPath } from "./layout.js";
+import {
+  dotfilesDirForHome,
+  excludesDirForHome,
+} from "./layout.js";
 
 export interface NormalizedExcludePath {
   absolute: string;
@@ -20,8 +24,13 @@ export interface NormalizedExcludePath {
 }
 
 export interface AppendExcludeResult {
+  file: string;
   added: string[];
   existing: string[];
+}
+
+export interface AppendExcludeOptions {
+  file?: string;
 }
 
 export function normalizeExcludeInput(
@@ -41,20 +50,47 @@ export function normalizeExcludeInput(
   return { absolute: target.absolute, relative: target.relative };
 }
 
-export function readExcludePaths(env: DotfEnv): string[] {
-  const file = excludesPathsPath(env.home);
-  if (!existsSync(file)) {
+/**
+ * List direct *.txt files under the excludes declaration directory, sorted by
+ * name. Hidden files and subdirectories are ignored.
+ */
+export function listExcludeFiles(home: string): string[] {
+  const dir = excludesDirForHome(home);
+  if (!existsSync(dir)) {
     return [];
   }
+  let dirents;
+  try {
+    dirents = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return dirents
+    .filter(
+      (dirent) =>
+        dirent.isFile() &&
+        !dirent.name.startsWith(".") &&
+        dirent.name.endsWith(".txt"),
+    )
+    .map((dirent) => dirent.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export function readExcludePaths(env: DotfEnv): string[] {
+  const dir = excludesDirForHome(env.home);
   const paths: string[] = [];
   const seen = new Set<string>();
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const value = normalizeStoredPath(line.replace(/#.*$/, "").trim());
-    if (!value || seen.has(value)) {
-      continue;
+
+  for (const fileName of listExcludeFiles(env.home)) {
+    const content = readFileSync(join(dir, fileName), "utf8");
+    for (const line of content.split(/\r?\n/)) {
+      const value = normalizeStoredPath(line.replace(/#.*$/, "").trim());
+      if (!value || seen.has(value)) {
+        continue;
+      }
+      seen.add(value);
+      paths.push(value);
     }
-    seen.add(value);
-    paths.push(value);
   }
   return paths;
 }
@@ -62,8 +98,10 @@ export function readExcludePaths(env: DotfEnv): string[] {
 export function appendExcludePaths(
   env: DotfEnv,
   paths: NormalizedExcludePath[],
+  options: AppendExcludeOptions = {},
 ): AppendExcludeResult {
-  const file = excludesPathsPath(env.home);
+  const fileName = normalizeExcludeFileName(options.file ?? "paths.txt");
+  const file = join(excludesDirForHome(env.home), fileName);
   const existingContent = existsSync(file) ? readFileSync(file, "utf8") : "";
   const existingPaths = new Set(readExcludePaths(env));
   const added: string[] = [];
@@ -79,7 +117,7 @@ export function appendExcludePaths(
   }
 
   if (added.length === 0) {
-    return { added, existing };
+    return { file, added, existing };
   }
 
   const prefix =
@@ -94,7 +132,7 @@ export function appendExcludePaths(
   writeFileSync(temporary, content, "utf8");
   renameSync(temporary, file);
 
-  return { added, existing };
+  return { file, added, existing };
 }
 
 export function excludePatternsForEnv(env: DotfEnv): string[] {
@@ -118,6 +156,21 @@ export function matchesExcludePath(env: DotfEnv, absolutePath: string): string |
     }
   }
   return null;
+}
+
+function normalizeExcludeFileName(value: string): string {
+  if (
+    !value ||
+    value.startsWith(".") ||
+    value.includes("/") ||
+    value.includes("\\") ||
+    !value.endsWith(".txt")
+  ) {
+    throw new Error(
+      `invalid exclude file name: ${value} (expected <name>.txt in excludes/)`,
+    );
+  }
+  return value;
 }
 
 function normalizeStoredPath(value: string): string {

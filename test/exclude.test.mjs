@@ -141,17 +141,74 @@ test("dotf add refuses paths in excludes/paths.txt even with -f", () => {
 
     const normal = ctx.runCli(["add", ".config/nvim/init.lua"]);
     assert.equal(normal.status, 1);
-    assert.match(normal.stderr, /excluded by excludes\/paths\.txt: \.config\/nvim/);
+    assert.match(normal.stderr, /excluded by excludes\/\*\.txt: \.config\/nvim/);
 
     const forced = ctx.runCli(["add", "-f", ".config/nvim/init.lua"]);
     assert.equal(forced.status, 1);
-    assert.match(forced.stderr, /excluded by excludes\/paths\.txt: \.config\/nvim/);
+    assert.match(forced.stderr, /excluded by excludes\/\*\.txt: \.config\/nvim/);
 
     assert.equal(ctx.git(["ls-files"]).stdout.trim(), "");
 
     const good = ctx.runCli(["add", ".zshrc"]);
     assert.equal(good.status, 0, good.stderr);
     assert.equal(ctx.git(["ls-files"]).stdout.trim(), ".zshrc");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("dotf exclude reads multiple txt manifests and supports --file", () => {
+  const ctx = setup();
+  try {
+    const excludesDir = dirname(ctx.pathsFile);
+    mkdirSync(excludesDir, { recursive: true });
+    writeFileSync(ctx.pathsFile, "# main\n.ssh\n");
+    const localFile = join(excludesDir, "local.txt");
+    writeFileSync(localFile, "# local\n.config/secret\n");
+    writeFileSync(join(excludesDir, ".hidden.txt"), ".hidden\n");
+    writeFileSync(join(excludesDir, "notes.md"), ".notes\n");
+    mkdirSync(join(excludesDir, "nested"), { recursive: true });
+    writeFileSync(join(excludesDir, "nested/nested.txt"), ".nested\n");
+
+    mkdirSync(join(ctx.home, ".config/extra"), { recursive: true });
+    mkdirSync(join(ctx.home, ".config/secret"), { recursive: true });
+    mkdirSync(join(ctx.home, ".ssh"), { recursive: true });
+
+    const add = ctx.runCli([
+      "exclude",
+      "--file",
+      "local.txt",
+      ".config/extra",
+    ]);
+    assert.equal(add.status, 0, add.stderr);
+    assert.match(add.stdout, /local\.txt/);
+    assert.match(readFileSync(localFile, "utf8"), /^\.config\/secret$/m);
+    assert.match(readFileSync(localFile, "utf8"), /^\.config\/extra$/m);
+    assert.doesNotMatch(readFileSync(ctx.pathsFile, "utf8"), /extra/);
+
+    const exclude = readFileSync(ctx.excludeFile, "utf8");
+    assert.match(exclude, /^\/\.ssh\/$/m);
+    assert.match(exclude, /^\/\.config\/secret\/$/m);
+    assert.match(exclude, /^\/\.config\/extra\/$/m);
+    assert.doesNotMatch(exclude, /\.hidden/);
+    assert.doesNotMatch(exclude, /\.notes/);
+    assert.doesNotMatch(exclude, /\.nested/);
+
+    const duplicate = ctx.runCli(["exclude", ".config/secret"]);
+    assert.equal(duplicate.status, 0, duplicate.stderr);
+    assert.match(duplicate.stdout, /status      already-excluded/);
+    assert.doesNotMatch(readFileSync(ctx.pathsFile, "utf8"), /secret/);
+
+    writeFileSync(join(ctx.home, ".config/secret/file.txt"), "secret\n");
+    const guard = ctx.runCli(["add", ".config/secret/file.txt"]);
+    assert.equal(guard.status, 1);
+    assert.match(guard.stderr, /excluded by excludes\/\*\.txt: \.config\/secret/);
+
+    for (const bad of ["../evil.txt", ".hidden.txt", "bad.md", "sub/x.txt"]) {
+      const invalid = ctx.runCli(["exclude", "--file", bad, ".config/extra"]);
+      assert.equal(invalid.status, 1, `expected failure for ${bad}`);
+      assert.match(invalid.stderr, /invalid exclude file name/);
+    }
   } finally {
     ctx.cleanup();
   }

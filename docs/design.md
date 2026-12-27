@@ -40,17 +40,18 @@ $DOTFILES_HOME/.config/dotfiles/
 │   ├── base.txt            # restore 自动安装的基础包
 │   └── *.txt               # restore 可选包清单
 └── excludes/
-    └── paths.txt           # 禁止主仓库跟踪的路径
+    ├── paths.txt           # 默认受保护路径清单
+    └── *.txt               # 其他受保护路径清单（合并生效）
 ```
 
 - `config.tsv`：TSV，忽略空行和 `#` 注释，严格 3 列，`path` 必须在 `DOTFILES_HOME` 内。写回使用临时文件 + rename 原子替换，并保留原注释与顺序。
 - `packages/*.txt`：纯文本包清单，语法见 [package-list-format.md](package-list-format.md)。
-- `excludes/paths.txt`：受保护路径清单，去重并保留注释和顺序。
-- `$DOTFILES_REPO/info/exclude` 是主仓库内部的**运行时**规则文件，**不作为声明文件跟踪**；它由内置规则（`.gitconfig`、主仓库目录、备份目录）加上 `paths.txt` 派生而来，同步入口见 `src/main-repo-config.ts`。
+- `excludes/*.txt`：受保护路径清单，读取该目录下所有直接子文件 `*.txt`（忽略隐藏文件、子目录和非 `.txt` 文件，按文件名排序），合并后去重并保留注释和顺序。`dotf exclude` 默认写入 `paths.txt`，可通过 `--file <name.txt>` 写入其他文件。
+- `$DOTFILES_REPO/info/exclude` 是主仓库内部的**运行时**规则文件，**不作为声明文件跟踪**；它由内置规则（`.gitconfig`、主仓库目录、备份目录）加上 `excludes/*.txt` 中的路径派生而来，同步入口见 `src/main-repo-config.ts`。
 
-为什么同时需要 `paths.txt` 和 `info/exclude`：`info/exclude` 位于 bare 仓库内、不被版本跟踪，换机后不会自动存在；`paths.txt` 随主仓库分发，在 `init`、`restore`、`exclude` 时重新生成 `info/exclude`，两者共同成为 `dotf add` 的安全校验依据。
+为什么同时需要 `excludes/*.txt` 和 `info/exclude`：`info/exclude` 位于 bare 仓库内、不被版本跟踪，换机后不会自动存在；`excludes/*.txt` 随主仓库分发，在 `init`、`restore`、`exclude` 时重新生成 `info/exclude`，两者共同成为 `dotf add` 的安全校验依据。
 
-`repos/config.tsv` 中登记的独立仓库路径由 `dotf add` 直接读取清单并自动拒绝（包括宽泛 pathspec 误暂存后的清理），不需要在 `excludes/paths.txt` 中重复声明；`paths.txt` 用于其他不属于独立仓库的受保护路径。
+`repos/config.tsv` 中登记的独立仓库路径由 `dotf add` 直接读取清单并自动拒绝（包括宽泛 pathspec 误暂存后的清理），不需要在 `excludes/*.txt` 中重复声明；`excludes/*.txt` 用于其他不属于独立仓库的受保护路径。
 
 ## 项目结构
 

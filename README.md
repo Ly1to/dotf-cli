@@ -24,7 +24,7 @@
 - `dotf import` / `dotf repos`：导入、登记和管理独立配置仓库
 - `dotf repo <name> <git-cmd>`：以独立仓库为工作目录执行白名单内的 git 命令
 - `dotf sync`：恢复主仓库缺失文件，并对主仓库和清单中的独立仓库做 fetch + fast-forward 更新
-- `dotf exclude`：声明不归主仓库跟踪的路径，`add` 时强制生效（已登记的独立仓库会自动保护，无需重复排除）
+- `dotf exclude`：在 `excludes/*.txt` 中声明不归主仓库跟踪的路径（默认 `paths.txt`，支持 `--file`），`add` 时强制生效（已登记的独立仓库会自动保护，无需重复排除）
 - `dotf deps`：根据纯文本包清单用 pacman 安装缺失系统包（仅 Arch Linux）
 - `dotf user` / `dotf status <url>`：管理全局 git 身份，查询远端仓库状态
 

@@ -30,7 +30,6 @@ import {
   InitError,
   type InitResult,
 } from "./init.js";
-import { excludesPathsPath } from "./layout.js";
 import { ensureExcludeFile } from "./main-repo-config.js";
 import { runMainGit } from "./main-repo.js";
 import { runRepoGit } from "./repo-git.js";
@@ -87,7 +86,8 @@ Usage:
                                  pull, push, reset, rm, show, status
   dotf init                      Initialize the local main bare repository
   dotf user [<name> <email>]     Show or set global git user.name and user.email
-  dotf exclude <path...>         Record paths excluded from the main repository
+  dotf exclude [--file <name.txt>] <path...>
+                                 Record paths excluded from the main repository
   dotf status <github-ssh-url>   Show status of a GitHub dotfiles repository
   dotf import <github-ssh-url> [--path <path>]
                                  Import an independent config repository into $HOME
@@ -459,16 +459,39 @@ function printMissingGitUserHint(): void {
 function handleExclude(argv: string[]): number {
   const args = argv.slice(1);
   const rawPaths: string[] = [];
+  let fileName: string | undefined;
   let afterSeparator = false;
 
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
     if (!afterSeparator && arg === "--") {
       afterSeparator = true;
       continue;
     }
+    if (!afterSeparator && (arg === "--file" || arg.startsWith("--file="))) {
+      let value: string | undefined;
+      if (arg === "--file") {
+        value = args[i + 1];
+        if (value === undefined || value.startsWith("-")) {
+          process.stderr.write("dotf: --file requires a value\n\n");
+          process.stderr.write("Usage: dotf exclude [--file <name.txt>] <path...>\n");
+          return 2;
+        }
+        i += 1;
+      } else {
+        value = arg.slice("--file=".length);
+        if (!value) {
+          process.stderr.write("dotf: --file requires a value\n\n");
+          process.stderr.write("Usage: dotf exclude [--file <name.txt>] <path...>\n");
+          return 2;
+        }
+      }
+      fileName = value;
+      continue;
+    }
     if (!afterSeparator && arg.startsWith("-")) {
       process.stderr.write(`dotf: unknown option: ${arg}\n\n`);
-      process.stderr.write("Usage: dotf exclude <path...>\n");
+      process.stderr.write("Usage: dotf exclude [--file <name.txt>] <path...>\n");
       return 2;
     }
     rawPaths.push(arg);
@@ -476,7 +499,7 @@ function handleExclude(argv: string[]): number {
 
   if (rawPaths.length === 0) {
     process.stderr.write("dotf: exclude requires at least one path\n\n");
-    process.stderr.write("Usage: dotf exclude <path...>\n");
+    process.stderr.write("Usage: dotf exclude [--file <name.txt>] <path...>\n");
     return 2;
   }
 
@@ -501,7 +524,7 @@ function handleExclude(argv: string[]): number {
   }
 
   try {
-    const result = appendExcludePaths(env, normalized);
+    const result = appendExcludePaths(env, normalized, { file: fileName });
     ensureExcludeFile(env, env.repoPath);
 
     const tracked = getTrackedFiles(env);
@@ -516,7 +539,7 @@ function handleExclude(argv: string[]): number {
       }
     }
 
-    process.stdout.write(`config      ${excludesPathsPath(env.home)}\n`);
+    process.stdout.write(`config      ${result.file}\n`);
     process.stdout.write(`exclude     ${join(env.repoPath, "info", "exclude")}\n`);
     process.stdout.write(
       `status      ${result.added.length > 0 ? "excluded" : "already-excluded"}\n`,

@@ -21,7 +21,7 @@ add, checkout, commit, diff, fetch, log, mv, pull, push, reset, rm, show, status
 `dotf add` 的额外保护：
 
 - 拒绝 `.gitconfig`（包括 `-f` 和 glob）
-- 拒绝 `excludes/paths.txt` 中的路径
+- 拒绝 `excludes/*.txt` 中的路径
 - 拒绝 `repos/config.tsv` 中登记的独立仓库路径（无需重复写入排除清单）
 - 拒绝 `info/exclude` 中的路径
 - 拒绝指向 `$HOME` 本身的宽泛 pathspec（如在家目录执行 `dotf add .`）
@@ -37,10 +37,11 @@ cd ~/.config/yazi && dotf add yazi.toml
 ## 排除主仓库路径
 
 ```bash
-dotf exclude <path...>
+dotf exclude [--file <name.txt>] <path...>
 ```
 
-- 将路径写入 `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`
+- 默认将路径写入 `$DOTFILES_HOME/.config/dotfiles/excludes/paths.txt`；`--file` 可写入同目录下其他 `*.txt`
+- 读取 `excludes/` 下所有直接子文件 `*.txt`（忽略隐藏文件、子目录、非 `.txt`，按文件名排序）合并去重
 - 同步写入 `$DOTFILES_REPO/info/exclude`
 - 已在 `repos/config.tsv` 登记的独立仓库路径无需重复写入，`dotf add` 会自动拒绝
 - 路径必须在 `$DOTFILES_HOME` 内
@@ -52,6 +53,7 @@ dotf exclude <path...>
 
 ```bash
 dotf exclude .local/share/uv
+dotf exclude --file local.txt .cache-tool
 ```
 
 已在 `repos/config.tsv` 登记的独立仓库（如 `.config/nvim`）无需再执行 `dotf exclude`。
